@@ -1,11 +1,13 @@
 //! La base de datos del servicio: conexión, migraciones y comprobación.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use sqlx::migrate::MigrateError;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{ConnectOptions, Connection};
-use tokio::sync::OnceCell;
+use tokio::sync::Mutex;
+use tokio::time::Instant;
 
 const CONEXIONES_MAXIMAS: u32 = 10;
 
@@ -23,7 +25,10 @@ pub struct BaseDeDatos {
     opciones: PgConnectOptions,
     plazo: Duration,
     pool: PgPool,
-    al_dia: OnceCell<()>,
+    // El turno para comprobar, y cuándo empezó la última comprobación que salió bien.
+    ultima_lista: Mutex<Option<Instant>>,
+    // Si la base estuvo al día alguna vez.
+    al_dia: AtomicBool,
 }
 
 impl BaseDeDatos {
@@ -37,47 +42,166 @@ impl BaseDeDatos {
             opciones,
             plazo,
             pool,
-            al_dia: OnceCell::new(),
+            ultima_lista: Mutex::new(None),
+            al_dia: AtomicBool::new(false),
         }
     }
 
     /// Si la base responde y está al día en este momento; si le faltan migraciones, las aplica.
+    /// Contesta dentro del plazo, contado desde la llamada, y solo hay una comprobación a la vez.
     pub async fn comprobar(&self) -> Result<(), ErrorBase> {
-        // Una conexión propia, nunca del pool: si la red se cuelga, al vencer el plazo se suelta
-        // y el pool no se agota.
-        let comprobacion = async {
-            let mut conexion = self.opciones.connect().await?;
-            // `run_direct` y no `run`: con `run`, el futuro no se puede enviar entre hilos y la
-            // ruta no compila (sqlx lo tiene para eso).
-            sqlx::migrate!("../migrations")
-                .run_direct(None, &mut conexion, false)
-                .await?;
-            conexion.close().await?;
+        let llegada = Instant::now();
+        let en_turno = async {
+            let mut ultima_lista = self.ultima_lista.lock().await;
+            // Una que empezó después de esta llamada describe la base tan bien como una propia.
+            if ultima_lista.is_some_and(|inicio| inicio > llegada) {
+                return Ok(());
+            }
+            let inicio = Instant::now();
+            self.revisar().await?;
+            *ultima_lista = Some(inicio);
             Ok(())
         };
-        tokio::time::timeout(self.plazo, comprobacion)
+        tokio::time::timeout(self.plazo, en_turno)
             .await
             .map_err(|_| ErrorBase::Plazo(self.plazo))?
     }
 
+    // Una conexión propia, nunca del pool: si la red se cuelga y se abandona, el pool no se agota.
+    async fn revisar(&self) -> Result<(), ErrorBase> {
+        // El servidor suelta también la sesión abandonada. Para PostgreSQL, 0 es "sin límite".
+        let limite = self.plazo.as_millis().max(1);
+        let mut conexion = self
+            .opciones
+            .clone()
+            .options([("statement_timeout", limite)])
+            .connect()
+            .await?;
+        // `run_direct` y no `run`: con `run`, el futuro no se puede enviar entre hilos y la ruta
+        // no compila (sqlx lo tiene para eso).
+        sqlx::migrate!("../migrations")
+            .run_direct(None, &mut conexion, false)
+            .await?;
+        conexion.close().await?;
+        Ok(())
+    }
+
     /// La única puerta a los datos: entrega el pool cuando la base ha estado al día una vez.
     pub async fn conexiones(&self) -> Result<&PgPool, ErrorBase> {
-        self.al_dia.get_or_try_init(|| self.comprobar()).await?;
+        // La marca no protege otros datos: basta `Relaxed`.
+        if !self.al_dia.load(Ordering::Relaxed) {
+            self.comprobar().await?;
+            self.al_dia.store(true, Ordering::Relaxed);
+        }
         Ok(&self.pool)
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::collections::VecDeque;
+    use std::sync::Arc;
+
+    use proptest::prelude::{Just, Strategy, prop_oneof};
     use proptest::test_runner::{Config, TestRunner};
     use sqlx::{AssertSqlSafe, PgConnection, Row};
-    use tokio::net::TcpListener;
-    use tokio::runtime::Handle;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::runtime::{Builder, Handle};
+    use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+    use tokio::task::{JoinHandle, JoinSet, yield_now};
+
+    use sqlx::postgres::PgSslMode;
+    use tokio::time::Instant;
 
     use super::*;
 
     // Holgado: en estas pruebas la base contesta, y el plazo no debe decidir nada.
     const PLAZO: Duration = Duration::from_secs(30);
+
+    /// Un servidor TCP local que entrega cada conexión a la prueba. Mientras la prueba no la saque
+    /// del canal, está muda: aceptada y sin un solo byte de respuesta.
+    pub(crate) async fn oyente() -> (PgConnectOptions, UnboundedReceiver<TcpStream>) {
+        let puerto_tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let puerto = puerto_tcp.local_addr().unwrap().port();
+        let (entregar, entrantes) = unbounded_channel();
+        tokio::spawn(async move {
+            while let Ok((conexion, _)) = puerto_tcp.accept().await {
+                if entregar.send(conexion).is_err() {
+                    break;
+                }
+            }
+        });
+        let opciones = PgConnectOptions::new().host("127.0.0.1").port(puerto);
+        (opciones, entrantes)
+    }
+
+    // El mismo oyente, con las credenciales y la base de `destino`: para ponerse en medio.
+    async fn intermediario(
+        destino: &PgConnectOptions,
+    ) -> (PgConnectOptions, UnboundedReceiver<TcpStream>) {
+        let (opciones, entrantes) = oyente().await;
+        let puerto = opciones.get_port();
+        (destino.clone().host("127.0.0.1").port(puerto), entrantes)
+    }
+
+    fn pasar(mut cliente: TcpStream, destino: &PgConnectOptions) {
+        let direccion = (destino.get_host().to_owned(), destino.get_port());
+        tokio::spawn(async move {
+            let mut servidor = TcpStream::connect(direccion).await.unwrap();
+            // Un corte de cualquiera de los lados es parte de la prueba.
+            copy_bidirectional(&mut cliente, &mut servidor).await.ok();
+        });
+    }
+
+    // Comprueba dejando pasar a la base todo lo que llegue al intermediario mientras tanto: también
+    // la conexión rezagada de quien ya venció.
+    async fn comprobar_pasando(
+        base: &BaseDeDatos,
+        entrantes: &mut UnboundedReceiver<TcpStream>,
+        destino: &PgConnectOptions,
+    ) -> Result<(), ErrorBase> {
+        let comprobacion = base.comprobar();
+        tokio::pin!(comprobacion);
+        loop {
+            tokio::select! {
+                resultado = &mut comprobacion => return resultado,
+                Some(conexion) = entrantes.recv() => pasar(conexion, destino),
+            }
+        }
+    }
+
+    // Una llamada que debe vencer: cuánto tardó desde que se hizo.
+    async fn vencer(base: Arc<BaseDeDatos>, por_conexiones: bool) -> Duration {
+        let desde = Instant::now();
+        let resultado = if por_conexiones {
+            base.conexiones().await.map(drop)
+        } else {
+            base.comprobar().await
+        };
+        assert!(
+            matches!(resultado, Err(ErrorBase::Plazo(_))),
+            "{resultado:?}"
+        );
+        desde.elapsed()
+    }
+
+    fn a_la_vez(base: &Arc<BaseDeDatos>, cuantas: usize) -> Vec<JoinHandle<Duration>> {
+        (0..cuantas)
+            .map(|i| tokio::spawn(vencer(Arc::clone(base), i % 2 == 0)))
+            .collect()
+    }
+
+    // El reloj en pausa avanza por milisegundos enteros.
+    async fn todas_en_su_plazo(llamadas: Vec<JoinHandle<Duration>>, plazo: Duration) {
+        for llamada in llamadas {
+            let tardo = llamada.await.unwrap();
+            assert!(
+                tardo >= plazo && tardo <= plazo + Duration::from_millis(1),
+                "{tardo:?}"
+            );
+        }
+    }
 
     // Ejecuta una orden desde la base de administración, fuera de la base de la prueba.
     async fn administrar(opciones: &PgConnectOptions, orden: String) {
@@ -196,21 +320,285 @@ mod tests {
 
     #[tokio::test]
     async fn una_base_muda_vence_el_plazo_sin_agotar_el_pool() {
-        let oyente = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let puerto = oyente.local_addr().unwrap().port();
-        tokio::spawn(async move {
-            let mut abiertas = Vec::new();
-            loop {
-                abiertas.push(oyente.accept().await.unwrap());
-            }
-        });
-        let opciones = PgConnectOptions::new().host("127.0.0.1").port(puerto);
+        let (opciones, _mudas) = oyente().await;
         let base = BaseDeDatos::nueva(opciones, Duration::from_millis(50));
 
         for _ in 0..=CONEXIONES_MAXIMAS {
             assert!(matches!(base.comprobar().await, Err(ErrorBase::Plazo(_))));
             assert!(matches!(base.conexiones().await, Err(ErrorBase::Plazo(_))));
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cada_llamada_vence_en_su_propio_plazo() {
+        let (opciones, _mudas) = oyente().await;
+        let base = Arc::new(BaseDeDatos::nueva(opciones, PLAZO));
+
+        let primeras = a_la_vez(&base, 20);
+        tokio::time::sleep(PLAZO / 2).await;
+        let tardia = a_la_vez(&base, 2);
+
+        todas_en_su_plazo(primeras, PLAZO).await;
+        todas_en_su_plazo(tardia, PLAZO).await;
+    }
+
+    // Contesta el saludo de PostgreSQL a mitad del plazo y después enmudece.
+    #[tokio::test(start_paused = true)]
+    async fn enmudecer_tras_el_saludo_no_reinicia_el_plazo() {
+        let (opciones, mut entrantes) = oyente().await;
+        let base = Arc::new(BaseDeDatos::nueva(
+            opciones.ssl_mode(PgSslMode::Disable),
+            PLAZO,
+        ));
+        let servidor = tokio::spawn(async move {
+            let mut conexion = entrantes.recv().await.unwrap();
+            assert!(conexion.read(&mut [0; 1024]).await.unwrap() > 0);
+            tokio::time::sleep(PLAZO / 2).await;
+            // AuthenticationOk y ReadyForQuery.
+            conexion
+                .write_all(b"R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I")
+                .await
+                .unwrap();
+            // La primera orden llega: el saludo se completó.
+            assert!(conexion.read(&mut [0; 1024]).await.unwrap() > 0);
+            (conexion, entrantes)
+        });
+
+        todas_en_su_plazo(a_la_vez(&base, 6), PLAZO).await;
+        servidor.await.unwrap();
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn enmudecer_despues_de_estar_sana_vence_en_el_plazo(
+        _: PgPoolOptions,
+        destino: PgConnectOptions,
+    ) {
+        let (opciones, mut entrantes) = intermediario(&destino).await;
+        let base = Arc::new(BaseDeDatos::nueva(opciones, PLAZO));
+        comprobar_pasando(&base, &mut entrantes, &destino)
+            .await
+            .unwrap();
+
+        tokio::time::pause();
+        let llamadas = (0..6)
+            .map(|_| tokio::spawn(vencer(Arc::clone(&base), false)))
+            .collect();
+        todas_en_su_plazo(llamadas, PLAZO).await;
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn cancelar_a_quien_tiene_el_turno_no_deja_nada_roto(
+        _: PgPoolOptions,
+        destino: PgConnectOptions,
+    ) {
+        let (opciones, mut entrantes) = intermediario(&destino).await;
+        let base = Arc::new(BaseDeDatos::nueva(opciones, PLAZO));
+        tokio::time::pause();
+        let primera = tokio::spawn(vencer(Arc::clone(&base), false));
+        let _muda = entrantes.recv().await.unwrap();
+        let resto = a_la_vez(&base, 4);
+        yield_now().await;
+        primera.abort();
+        todas_en_su_plazo(resto, PLAZO).await;
+
+        tokio::time::resume();
+        comprobar_pasando(&base, &mut entrantes, &destino)
+            .await
+            .unwrap();
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn muchas_comprobaciones_a_la_vez_abren_a_lo_sumo_dos_sesiones(
+        _: PgPoolOptions,
+        opciones: PgConnectOptions,
+    ) {
+        let mut conexion = opciones.connect().await.unwrap();
+        sqlx::raw_sql(
+            "CREATE SEQUENCE sesiones;
+             CREATE FUNCTION contar() RETURNS event_trigger LANGUAGE plpgsql SECURITY DEFINER
+             AS $$ BEGIN PERFORM nextval('sesiones'); END $$;
+             CREATE EVENT TRIGGER al_entrar ON login EXECUTE FUNCTION contar();",
+        )
+        .execute(&mut conexion)
+        .await
+        .unwrap();
+        let base = Arc::new(BaseDeDatos::nueva(opciones.clone(), PLAZO));
+
+        let mut llamadas = JoinSet::new();
+        for _ in 0..50 {
+            let base = Arc::clone(&base);
+            llamadas.spawn(async move { base.comprobar().await });
+        }
+        for resultado in llamadas.join_all().await {
+            resultado.unwrap();
+        }
+
+        assert!(al_dia(&mut conexion).await);
+        let abiertas: i64 = sqlx::query_scalar(
+            "SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM sesiones",
+        )
+        .fetch_one(&mut conexion)
+        .await
+        .unwrap();
+        assert!((1..=2).contains(&abiertas), "{abiertas}");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn una_comprobacion_abandonada_no_deja_su_sesion_en_el_servidor(
+        _: PgPoolOptions,
+        opciones: PgConnectOptions,
+    ) {
+        BaseDeDatos::nueva(opciones.clone(), PLAZO)
+            .comprobar()
+            .await
+            .unwrap();
+        let mut retiene = opciones.connect().await.unwrap();
+        sqlx::raw_sql("BEGIN; LOCK TABLE _sqlx_migrations IN ACCESS EXCLUSIVE MODE")
+            .execute(&mut retiene)
+            .await
+            .unwrap();
+
+        let base = BaseDeDatos::nueva(opciones.clone(), Duration::from_millis(500));
+        for _ in 0..3 {
+            assert!(matches!(base.comprobar().await, Err(ErrorBase::Plazo(_))));
+        }
+
+        // El servidor las suelta por su cuenta: se le pregunta hasta que solo quede quien retiene.
+        let solo_queda_una = async {
+            let mut observador = opciones
+                .clone()
+                .database("postgres")
+                .connect()
+                .await
+                .unwrap();
+            loop {
+                let sesiones: i64 =
+                    sqlx::query_scalar("SELECT count(*) FROM pg_stat_activity WHERE datname = $1")
+                        .bind(nombre(&opciones))
+                        .fetch_one(&mut observador)
+                        .await
+                        .unwrap();
+                if sesiones == 1 {
+                    break;
+                }
+            }
+        };
+        tokio::time::timeout(PLAZO, solo_queda_una).await.unwrap();
+        // La transacción sigue abierta: el bloqueo no se soltó para conseguirlo.
+        sqlx::raw_sql("COMMIT").execute(&mut retiene).await.unwrap();
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    enum Paso {
+        Pregunta,
+        Cae,
+        Vuelve,
+        Termina,
+    }
+
+    // Recorre los pasos con las comprobaciones retenidas en un intermediario. Devuelve lo que
+    // contestó cada pregunta y lo que dice el modelo: una comprobación describe la base de cuando
+    // empezó, y su "listo" solo sirve a quien preguntó antes.
+    async fn recorrer(pasos: &[Paso], destino: &PgConnectOptions) -> (Vec<bool>, Vec<bool>) {
+        let (opciones, mut entrantes) = intermediario(destino).await;
+        let base = Arc::new(BaseDeDatos::nueva(opciones, PLAZO));
+        let mut hay_base = true;
+        let mut reloj = 0;
+        // La comprobación retenida: cuándo empezó, si había base y su conexión.
+        let mut en_curso: Option<(usize, bool, TcpStream)> = None;
+        // Quién espera respuesta y cuándo preguntó; la primera es la que está comprobando.
+        let mut cola: VecDeque<(usize, usize)> = VecDeque::new();
+        let mut llamadas = Vec::new();
+        let mut obtenidas = Vec::new();
+        let mut esperadas = Vec::new();
+
+        let mut pendientes: VecDeque<Paso> = pasos.iter().copied().collect();
+        loop {
+            let paso = match pendientes.pop_front() {
+                Some(paso) => paso,
+                None if en_curso.is_some() => Paso::Termina,
+                None => break,
+            };
+            match paso {
+                Paso::Cae => hay_base = false,
+                Paso::Vuelve => hay_base = true,
+                Paso::Pregunta => {
+                    reloj += 1;
+                    cola.push_back((llamadas.len(), reloj));
+                    let base = Arc::clone(&base);
+                    llamadas.push(Some(tokio::spawn(
+                        async move { base.comprobar().await.is_ok() },
+                    )));
+                    obtenidas.push(false);
+                    esperadas.push(false);
+                    yield_now().await;
+                }
+                Paso::Termina => {
+                    let Some((inicio, habia, conexion)) = en_curso.take() else {
+                        continue;
+                    };
+                    if habia {
+                        pasar(conexion, destino);
+                    } else {
+                        drop(conexion);
+                    }
+                    let mut resueltas = vec![cola.pop_front().unwrap().0];
+                    while habia && cola.front().is_some_and(|&(_, llegada)| llegada < inicio) {
+                        resueltas.push(cola.pop_front().unwrap().0);
+                    }
+                    for i in resueltas {
+                        esperadas[i] = habia;
+                        obtenidas[i] = llamadas[i].take().unwrap().await.unwrap();
+                    }
+                }
+            }
+            if en_curso.is_none() && !cola.is_empty() {
+                reloj += 1;
+                en_curso = Some((reloj, hay_base, entrantes.recv().await.unwrap()));
+            }
+            // Nunca hay una segunda comprobación abierta.
+            assert!(entrantes.try_recv().is_err());
+        }
+        (obtenidas, esperadas)
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn ninguna_pregunta_hereda_un_listo_anterior_a_ella(
+        _: PgPoolOptions,
+        destino: PgConnectOptions,
+    ) {
+        use Paso::{Cae, Pregunta, Termina, Vuelve};
+
+        let resultado = tokio::task::spawn_blocking(move || {
+            let recorrido = |pasos: &[Paso]| {
+                let entorno = Builder::new_current_thread().enable_all().build().unwrap();
+                entorno.block_on(recorrer(pasos, &destino))
+            };
+            // El caso mínimo: la base cae mientras se comprueba y alguien pregunta después.
+            let (obtenidas, _) = recorrido(&[Pregunta, Cae, Pregunta, Termina]);
+            assert_eq!(obtenidas, [true, false]);
+
+            let paso = prop_oneof![
+                3 => Just(Pregunta),
+                1 => Just(Cae),
+                1 => Just(Vuelve),
+                2 => Just(Termina),
+            ];
+            let ajustes = Config {
+                cases: 32,
+                failure_persistence: None,
+                ..Config::default()
+            };
+            let secuencias = proptest::collection::vec(paso.boxed(), 1..16);
+            TestRunner::new(ajustes).run(&secuencias, |pasos| {
+                let (obtenidas, esperadas) = recorrido(&pasos);
+                proptest::prop_assert_eq!(obtenidas, esperadas);
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        resultado.unwrap();
     }
 
     #[sqlx::test(migrations = false)]
