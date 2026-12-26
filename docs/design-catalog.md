@@ -10,6 +10,9 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | `comprobar` usa una conexión propia, nunca del pool, y corre las migraciones cada vez | `base/base_de_datos.rs` | Una red colgada no agota el pool, y una base recreada vacía se pone al día | EN-001 |
 | `BaseDeDatos::conexiones` es la única puerta a los datos: pone la base al día la primera vez y entrega el pool | `base/base_de_datos.rs` | Ningún carril consulta una base sin migrar. BUG-001 le pone tope a la espera | EN-001 |
 | Un solo tipo de error, `Problema` (Problem Details), con un constructor por error; también en el 404 y el 405 | `base/problema.rs`, `base/aplicacion.rs` | El contrato exige la misma forma en todo error, también en los que el framework decide por defecto | EN-001 |
+| Los días, las horas sin zona y los períodos salen solo de `dominio::fechas`: `dia`, `hora_local`, `desde_hora_local` y `Periodo` | `dominio/src/fechas/` | Ocho ítems del backlog la requieren; si una lo hace en UTC, todo lo medido desde las 6 de la tarde cae al día siguiente | EN-005 |
+| Un tipo que solo existe si es válido: campos privados, reglas en el constructor y lecturas que no fallan | `fechas/periodo.rs` | Quien recibe un `Periodo` no vuelve a revisarlo | EN-005 |
+| Un período se consulta con `instantes()`: incluye `start` y excluye `end` | `fechas/periodo.rs` | Ningún carril suma horas ni busca "el último segundo" del día | EN-005 |
 
 ## Decidido no usar
 | Patrón o abstracción | Razón | Señal que haría reconsiderarlo | Desde |
@@ -19,6 +22,9 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Migraciones en una tarea aparte del plazo | Todavía no hay ninguna lenta | Una migración que tarde más de 4 s: hoy no terminaría | EN-001 |
 | Extractor de JSON y errores de validación | Ninguna ruta recibe un cuerpo | La primera que lo reciba (US-001 o US-008): lo crea en `base/`, y la otra lo usa | EN-001 |
 | Imagen Docker y `compose.yaml` | Van al final, por decisión del dueño | EN-015 | EN-001 |
+| `chrono-tz` o una zona configurable | Seis horas fijas: ningún día dura distinto ni hay horas repetidas (EN-005, D-03) | Que Costa Rica vuelva a cambiar la hora | EN-005 |
+| Tipos propios `Dia` o `Instante` | `NaiveDate` y `DateTime` ya lo dicen | — | EN-005 |
+| Trait de reloj | `ahora` llega como parámetro | — | EN-005 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
 - **Configuración:** solo por variables de entorno, con una función pura de búsqueda (`Configuracion::desde`). Un error nombra la variable y nunca guarda la causa ni el valor. Se lee antes de iniciar los registros, porque el cliente de PostgreSQL escribe el valor de las opciones que no conoce.
@@ -36,4 +42,5 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | `dominio` no nombra marcas | `no_brands` en `ci/stack.sh` |
 | `dominio` no depende de `fuentes` ni de `servidor` | El compilador, por los `Cargo.toml` |
 | Sin `unwrap` fuera de las pruebas | `clippy::unwrap_used` en `Cargo.toml` |
+| El día no se saca de la hora universal: `date_naive`, `naive_utc` y `naive_local` prohibidos. `day()` y `format()` sobre un `DateTime` quedan a cargo de la revisión | `clippy.toml` y `dominio/clippy.toml`, `disallowed-methods`; lo comprueba `EN-005-AC-07.verify` |
 | Formato y comentarios de 100 columnas | `rustfmt.toml`, `ci/aes-comment-width.sh` |
