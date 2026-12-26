@@ -1,0 +1,5 @@
+# Contexto del proyecto (brief y arquitectura originales): solo local, nunca a git.
+/context/
+.aes/
+.claude/settings.local.json
+.claude/worktrees/
