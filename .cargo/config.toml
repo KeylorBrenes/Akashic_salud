@@ -1,0 +1,4 @@
+# Para compilar y probar con cargo. La base de pruebas la levanta ci/postgres.sh.
+[env]
+SQLX_OFFLINE = "true"
+DATABASE_URL = "postgres://salud:salud@127.0.0.1:55433/postgres"

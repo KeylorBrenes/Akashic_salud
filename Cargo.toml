@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = ["dominio", "fuentes", "servidor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+dominio = { path = "dominio" }
+fuentes = { path = "fuentes" }
+
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.9", default-features = false, features = [
+    "chrono",
+    "macros",
+    "migrate",
+    "postgres",
+    "runtime-tokio",
+] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+utoipa = "6"
+utoipa-axum = "0.3"
+
+# Para pruebas.
+proptest = "1"
+tower = { version = "0.5", features = ["util"] }
+
+# Sin usar todavía: la versión queda fijada para las historias que las necesiten.
+chrono = "0.4"
+chrono-tz = "0.10"
+csv = "1"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
