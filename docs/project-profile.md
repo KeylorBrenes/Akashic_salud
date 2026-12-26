@@ -45,7 +45,7 @@ Una tarea puede pedir otro con `**Nivel de modelo:** claude:opus`; el dueño lo 
 - Infraestructura: imagen Docker y `compose.yaml`, al final (EN-015). Se construye fuera de la laptop.
 - Integraciones: Google Drive (cuenta de servicio).
 
-ADR-001 está propuesto: se acepta con el PR de la incepción.
+ADR-001 está aceptado desde el PR de la incepción.
 
 ## Arquitectura y convenciones
 - Módulos: `dominio/`, `fuentes/`, `servidor/`, `migrations/` y `tests/acceptance/`, con una carpeta por carril.

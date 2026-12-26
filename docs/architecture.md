@@ -163,4 +163,4 @@ Todos llevan dispositivo, vía y archivo original. Reglas:
 ## ADR relacionados
 | ID | Decisión | Estado |
 |---|---|---|
-| ADR-001 | Stack, tres paquetes y carriles | Propuesto |
+| ADR-001 | Stack, tres paquetes y carriles | Aceptado |
