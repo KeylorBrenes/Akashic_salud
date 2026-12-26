@@ -32,7 +32,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 # one runs as soon as its manifest exists, and never skips a check then.
 ECOSYSTEMS=(cargo npm)
 LANGUAGES=(rust typescript sql)
-TOOLS=(cargo cargo-audit node npm)
+TOOLS=(cargo cargo-audit docker node npm)
 
 # cargo: one audit per Cargo.lock (they arrive as arguments with the manifests).
 # An advisory is ignored only when its crate is in the lockfile but in no target's build graph
@@ -110,6 +110,7 @@ stack_validate() {
     cargo clippy --workspace --all-targets --locked -- -D warnings || return 1
     # The binaries the acceptance fixture starts (aes-harness rule 3: never cargo run in a test).
     cargo build --workspace --locked || return 1
+    bash ci/postgres.sh || return 1
     cargo test --workspace --locked || return 1
   fi
   if [[ -f tests/acceptance/package.json ]]; then
@@ -128,6 +129,7 @@ stack_task() {
   [[ -n "$crates" ]] || return 0
   # shellcheck disable=SC2086  # several -p <crate>
   cargo clippy $crates --all-targets --locked -- -D warnings || return 1
+  bash ci/postgres.sh || return 1
   # shellcheck disable=SC2086
   cargo test $crates --locked || return 1
 }
