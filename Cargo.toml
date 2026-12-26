@@ -13,6 +13,7 @@ dominio = { path = "dominio" }
 fuentes = { path = "fuentes" }
 
 axum = "0.8"
+chrono = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9", default-features = false, features = [
@@ -34,7 +35,6 @@ proptest = "1"
 tower = { version = "0.5", features = ["util"] }
 
 # Sin usar todavía: la versión queda fijada para las historias que las necesiten.
-chrono = "0.4"
 chrono-tz = "0.10"
 csv = "1"
 
