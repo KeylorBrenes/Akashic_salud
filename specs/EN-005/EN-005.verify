@@ -2,6 +2,8 @@
 # EN-005 (AC-01 a AC-06): prueba la interfaz pública de `dominio::fechas` desde un paquete propio.
 # Salida: 0 cumple · 1 FALLO (no compila o una comprobación no se cumple) · 127 INFRAESTRUCTURA (no dice nada del código).
 set -uo pipefail
+# Sin color: las comprobaciones leen la salida de cargo, sea cual sea el CARGO_TERM_COLOR de quien llama.
+export CARGO_TERM_COLOR=never
 infra() { echo "INFRAESTRUCTURA: $*"; exit 127; }
 fallo() { echo "FALLO: $*"; exit 1; }
 command -v cargo >/dev/null 2>&1 || infra "no está cargo"

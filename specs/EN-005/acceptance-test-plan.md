@@ -66,6 +66,56 @@ OK   [verify] specs/EN-005/EN-005-AC-07.verify (code 1)
 AES verify (red): OK
 ```
 
+## Corrección: el resultado ya no depende del color de cargo
+**Causa.** CI define `CARGO_TERM_COLOR=always`. Cargo y clippy escriben entonces códigos de color ANSI antes de `error:`, y el patrón anclado `^error: use of a disallowed method …` de `EN-005-AC-07.verify` no encontraba el rechazo: daba `INFRAESTRUCTURA: clippy falla con dominio por una causa que no es la llamada`, y `run-verify.sh` lo invalidaba como evidencia GREEN. `EN-005.verify` tiene patrones anclados del mismo tipo en sus ramas de fallo y en los resultados de las pruebas.
+
+**Arreglo.** Los dos comandos hacen `export CARGO_TERM_COLOR=never` al empezar. No cambian las comprobaciones ni lo que cuenta como verde.
+
+**Comprobación.** Con `CARGO_TERM_COLOR=always` y sin definirla, la salida es la misma (salvo el orden en que terminan las 6 pruebas), sin códigos de color.
+
+`bash ci/run-verify.sh red . specs/EN-005/EN-005.verify specs/EN-005/EN-005-AC-07.verify` (sobre `dev`, sin la implementación; salida 0 en los dos casos, sin la línea del cerrojo `AES lock`):
+
+```
+── specs/EN-005/EN-005.verify (red)
+   │ error[E0432]: unresolved import `dominio::fechas`
+   │  --> tests/criterios.rs:2:14
+   │   |
+   │ 2 | use dominio::fechas::{Periodo, PeriodoInvalido, desde_hora_local, dia, hora_local};
+   │   |              ^^^^^^ could not find `fechas` in `dominio`
+   │ 
+   │ For more information about this error, try `rustc --explain E0432`.
+   │ error: could not compile `verifica-en005` (test "criterios") due to 1 previous error
+   │ FALLO: no compila contra el contrato de dominio::fechas
+OK   [verify] specs/EN-005/EN-005.verify (code 1)
+── specs/EN-005/EN-005-AC-07.verify (red)
+   │ FALLO: clippy acepta date_naive() con la configuración de: dominio fuentes servidor
+OK   [verify] specs/EN-005/EN-005-AC-07.verify (code 1)
+AES verify (red): OK
+```
+
+`bash ci/run-verify.sh green . …` (los mismos dos comandos, en una copia temporal de `task/EN-005/TASK-001` en `50f7090`, ya borrada; salida 0 en los dos casos):
+
+```
+── specs/EN-005/EN-005.verify (green)
+   │ running 6 tests
+   │ test ac_02_cuenta_el_instante_y_no_la_zona_en_que_llega ... ok
+   │ test ac_03_una_hora_sin_zona_es_hora_de_costa_rica ... ok
+   │ test ac_04_un_periodo_incluye_dias_completos ... ok
+   │ test ac_06_un_periodo_imposible_se_rechaza_y_dice_por_que ... ok
+   │ test ac_05_los_ultimos_dias_terminan_hoy_en_costa_rica ... ok
+   │ test ac_01_el_dia_cambia_a_la_medianoche_de_costa_rica ... ok
+   │ test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+   │ OK: AC-01 a AC-06 (6 pruebas)
+OK   [verify] specs/EN-005/EN-005.verify (code 0)
+── specs/EN-005/EN-005-AC-07.verify (green)
+   │ rechazada en dominio
+   │ rechazada en fuentes
+   │ rechazada en servidor
+   │ OK: AC-07
+OK   [verify] specs/EN-005/EN-005-AC-07.verify (code 0)
+AES verify (green): OK
+```
+
 ## Comprobación del propio programa de pruebas
 Contra un sustituto desechable de `dominio::fechas`, escrito solo desde el contrato, en una copia fuera del repositorio (ya borrada):
 - Con el sustituto: `test result: ok. 6 passed; 0 failed`, `OK: AC-01 a AC-06 (6 pruebas)`, salida 0 en 1,2 s con la caché caliente.
