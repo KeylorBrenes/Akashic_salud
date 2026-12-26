@@ -68,7 +68,8 @@ impl Periodo {
         self.hasta
     }
 
-    /// `start` es la medianoche con que empieza `desde`; `end`, la que sigue a `hasta` y ya no entra.
+    /// `start` es la medianoche con que empieza `desde`; `end`, la que sigue a `hasta` y ya no
+    /// entra.
     pub fn instantes(&self) -> Range<DateTime<Utc>> {
         self.inicio..self.fin
     }
