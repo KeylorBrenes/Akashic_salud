@@ -5,4 +5,5 @@ disallowed-methods = [
     "std::time::Instant::now",
     { path = "chrono::Utc::now", allow-invalid = true },
     { path = "chrono::Local::now", allow-invalid = true },
+    { path = "chrono::DateTime::date_naive", allow-invalid = true, reason = "usa dominio::fechas::dia: el día es el de Costa Rica" },
 ]
