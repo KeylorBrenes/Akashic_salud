@@ -2,3 +2,5 @@
 
 mod modelo;
 pub use modelo::*;
+mod recolector;
+pub use recolector::*;
