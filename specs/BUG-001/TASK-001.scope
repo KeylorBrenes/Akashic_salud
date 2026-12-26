@@ -1,7 +1,0 @@
-Cargo.toml
-Cargo.lock
-servidor/Cargo.toml
-servidor/src/main.rs
-servidor/src/base/base_de_datos.rs
-servidor/src/base/configuracion.rs
-servidor/src/base/aplicacion.rs

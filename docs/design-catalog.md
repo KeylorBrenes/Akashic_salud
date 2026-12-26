@@ -6,9 +6,11 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Patrón | Dónde | Razón presente | Desde |
 |---|---|---|---|
 | Cada carril expone `rutas() -> OpenApiRouter<Arc<Estado>>`, y `rutas.rs` las suma con una línea `.merge(<carril>::rutas())` | `servidor/src/rutas.rs`, `base/mod.rs` | Unos 45 carriles suman rutas: la ruta y su descripción entran juntas, sin una lista central que choque | EN-001 |
-| Vivo y listo separados. "Listo" se comprueba en cada pregunta: no hay temporizador ni respuesta guardada | `base/salud.rs`, `BaseDeDatos::comprobar` | Salud sigue vivo sin su base y se recupera solo | EN-001 |
+| Vivo y listo separados. "Listo" se comprueba para cada pregunta: no hay temporizador, y solo se comparte una comprobación que empezó después de la pregunta | `base/salud.rs`, `BaseDeDatos::comprobar` | Salud sigue vivo sin su base y se recupera solo | EN-001 |
 | `comprobar` usa una conexión propia, nunca del pool, y corre las migraciones cada vez | `base/base_de_datos.rs` | Una red colgada no agota el pool, y una base recreada vacía se pone al día | EN-001 |
-| `BaseDeDatos::conexiones` es la única puerta a los datos: pone la base al día la primera vez y entrega el pool | `base/base_de_datos.rs` | Ningún carril consulta una base sin migrar. BUG-001 le pone tope a la espera | EN-001 |
+| Una sola comprobación de la base a la vez, en una tarea que se queda con el turno (`lock_owned` y `spawn`) y tiene su propio límite de medio plazo. No depende de quien la pidió; su éxito, marcado con la hora en que **empezó**, sirve a quienes ya esperaban | `BaseDeDatos::comprobar` | De las 15 conexiones previstas quedan 2 libres. Atada a quien la pide, tras un corte y con preguntas continuas ninguna terminaba | BUG-001 |
+| El servidor recibe el mismo límite que el cliente (`statement_timeout`) en la conexión que se puede abandonar | `base/base_de_datos.rs`, `revisar` | Soltar el socket no cierra una sesión que espera un bloqueo | BUG-001 |
+| `BaseDeDatos::conexiones` es la única puerta a los datos: pone la base al día la primera vez y entrega el pool | `base/base_de_datos.rs` | Ningún carril consulta una base sin migrar. Cada llamada contesta en su propio plazo (BUG-001); pedir después una conexión al pool tiene el suyo aparte | EN-001 |
 | Un solo tipo de error, `Problema` (Problem Details), con un constructor por error; también en el 404 y el 405 | `base/problema.rs`, `base/aplicacion.rs` | El contrato exige la misma forma en todo error, también en los que el framework decide por defecto | EN-001 |
 | Los días, las horas sin zona y los períodos salen solo de `dominio::fechas`: `dia`, `hora_local`, `desde_hora_local` y `Periodo` | `dominio/src/fechas/` | Ocho ítems del backlog la requieren; si una lo hace en UTC, todo lo medido desde las 6 de la tarde cae al día siguiente | EN-005 |
 | Un tipo que solo existe si es válido: campos privados, reglas en el constructor y lecturas que no fallan | `fechas/periodo.rs` | Quien recibe un `Periodo` no vuelve a revisarlo | EN-005 |
@@ -22,7 +24,8 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 |---|---|---|---|
 | Trait sobre la base o repositorio genérico | Una sola base | Un segundo almacén real | EN-001 |
 | Recordar que la base está lista o migrada para contestar "listo" | Daría un falso listo si la base se cae o se recrea vacía | — | EN-001 |
-| Migraciones en una tarea aparte del plazo | Todavía no hay ninguna lenta | Una migración que tarde más de 4 s: hoy no terminaría | EN-001 |
+| Migraciones en una tarea aparte del plazo | Todavía no hay ninguna lenta | Una migración que tarde más de 2 s: hoy no terminaría (BUG-001, D-08) | EN-001 |
+| Varias comprobaciones a la vez, o guardar un "listo" por un tiempo | No caben en las conexiones, o darían un falso listo | — | BUG-001 |
 | Extractor de JSON y errores de validación | Ninguna ruta recibe un cuerpo | La primera que lo reciba (US-001 o US-008): lo crea en `base/`, y la otra lo usa | EN-001 |
 | Imagen Docker y `compose.yaml` | Van al final, por decisión del dueño | EN-015 | EN-001 |
 | `chrono-tz` o una zona configurable | Seis horas fijas: ningún día dura distinto ni hay horas repetidas (EN-005, D-03) | Que Costa Rica vuelva a cambiar la hora | EN-005 |
@@ -33,13 +36,14 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Lista de traductores vacía "por si acaso" | No hay ninguno real | US-134, que trae el primero | EN-006 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
-- **Configuración:** solo por variables de entorno, con una función pura de búsqueda (`Configuracion::desde`). Un error nombra la variable y nunca guarda la causa ni el valor. Se lee antes de iniciar los registros, porque el cliente de PostgreSQL escribe el valor de las opciones que no conoce.
+- **Configuración:** solo por variables de entorno, con una función pura de búsqueda (`Configuracion::desde`). Un error nombra la variable y nunca guarda la causa ni el valor. Se lee antes de iniciar los registros, para que nada de una configuración inválida llegue a ellos. Una opción de `DATABASE_URL` que el cliente ignoraría impide arrancar; una prueba compara la lista de opciones con el aviso del propio cliente y falla si cambia al actualizar `sqlx`.
 - **Secretos:** ningún tipo que contenga la clave deriva `Debug`.
 - **Causa de un error:** su `Display` la incluye y va al registro; el cuerpo de la respuesta es fijo.
 - **Datos de salud en un error:** los motivos son `&'static str`, así que un valor leído del archivo no cabe en ellos. `ArchivoOriginal` escribe su `Debug` a mano, con la vía y el tamaño. `Lote`, `Lectura` y los tipos del modelo sí muestran sus valores con `Debug`: no se registran (EN-007).
 - **Dos `Periodo`:** `dominio::fechas::Periodo` son días completos de Costa Rica; `dominio::fuentes::Periodo`, dos instantes de una medida del reloj. Quien use los dos los nombra con su módulo.
 - **Comparar momentos:** `==` entre dos `DateTime` compara solo el instante. La diferencia horaria se compara con `.offset()`.
-- **Tiempo:** los plazos llegan por el constructor, y ninguna prueba espera tiempo real.
+- **Tiempo:** los plazos llegan por el constructor, y ninguna prueba espera tiempo real, salvo la de la sesión abandonada, que depende del límite de PostgreSQL (500 ms).
+- **Pruebas de concurrencia:** toda espera lleva un límite en tiempo real (`con_limite`), para que una rotura falle y no se cuelgue. Con el reloj en pausa, un límite de Tokio saltaría antes de tiempo.
 - **Pruebas con base real:** `ci/postgres.sh` levanta el contenedor compartido y es el único que conoce su imagen y puerto. En Rust, `#[sqlx::test]` crea la base de cada prueba; en aceptación, `support/base-de-datos.ts`.
 - **Consultas `query!`:** todavía no hay. La primera instala `sqlx-cli` (la misma versión que `sqlx`), genera `.sqlx/` con `cargo sqlx prepare --workspace` y lo sube a git. `SQLX_OFFLINE` ya está puesto.
 - **`Migrator::run_direct`:** función oculta de `sqlx`, porque con `run` la ruta no compila. Se revisa al actualizar `sqlx`.
