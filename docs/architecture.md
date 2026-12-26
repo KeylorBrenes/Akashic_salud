@@ -73,7 +73,7 @@ Las historias del reloj añaden además su traductor, uno por señal: `fuentes/s
 | Documentos | EN-009 | Nada: lo usa |
 | Borradores | US-019 a US-022 | `borrador.rs`: cómo se convierte en registro |
 
-5. **Las dependencias comunes entran en EN-001.** Una biblioteca nueva cambia `Cargo.lock`, que es compartido: va en la historia que la necesita, y esa historia avisa a las que están en curso.
+5. **Las dependencias comunes entran en EN-001.** Una biblioteca nueva cambia `Cargo.lock`, que es compartido: va en la historia que la necesita, y esa historia avisa a las que están en curso. Si `Cargo.lock` choca, no se une a mano: se toma el de `dev` y `cargo check` agrega lo que falte.
 6. **El contrato OpenAPI se genera** desde cada sección; no se guarda en git, donde sería un punto de choque.
 
 ### Los carriles

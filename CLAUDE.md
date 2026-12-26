@@ -31,6 +31,7 @@ Project managed with **AES 2.25.0** (https://github.com/KeylorBrenes/AES---Agent
 - Before claiming an item: `node .claude/scripts/aes-items.mjs` (what is free), and check that no item in progress has the same lane. If one does, propose a free item of another lane.
 - A design note's surface stays inside the item's lane. Touching another lane's folder is a dependency: declare it, or agree on it first.
 - `lib.rs` and `rutas.rs` gain one line per section and no logic; `AES_UNION_RE` keeps both sides when two items add theirs.
+- `Cargo.lock` in conflict is never merged by hand: `git checkout origin/dev -- Cargo.lock`, then `cargo check` adds what the branch needs, and commit it.
 - This repository is backend only: every screen lives in the Akashic application's repository. "Ver una gráfica" here means the API delivers its series.
 
 ## Commands

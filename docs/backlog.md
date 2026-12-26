@@ -234,7 +234,7 @@ Simulación con los puntos como duración y la regla de un ítem por carril:
 | REL-005 | 20 | 59 | 59 | 22 | 19 (3,1 veces menos) | 68% |
 | REL-006 | 14 | 48 | 48 | 16 | 13 (3,7 veces menos) | 92% |
 
-Mide el orden, no horas: no cuenta la espera por tus aprobaciones ni la CI. El tramo más lento es el comienzo del REL-001, porque EN-001 crea el proyecto y mientras tanto solo pueden avanzar SP-001 y EN-008.
+Mide el orden, no horas: no cuenta la espera por tus aprobaciones ni la CI. El tramo más lento es el comienzo del REL-001, porque EN-001 crea el proyecto y mientras tanto solo pueden avanzar SP-001 y EN-008. Esos dos esperan algo del dueño (la cuenta de servicio de Google y `akashic-salud-notas-tecnicas.md`): hasta que lo entregue, solo puede empezar EN-001.
 
 ## Epics
 | Épica | Qué hace el usuario |
