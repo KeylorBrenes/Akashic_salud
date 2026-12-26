@@ -3,3 +3,4 @@
 .aes/
 .claude/settings.local.json
 .claude/worktrees/
+/target/
