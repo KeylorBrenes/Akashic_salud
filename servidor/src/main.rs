@@ -1,4 +1,4 @@
-//! Entrada y salida del servicio: registros, variables de entorno, puerto, señales y código de salida.
+//! Entrada y salida del servicio: registros, variables de entorno, puerto, señales y salida.
 
 use std::future::IntoFuture;
 use std::process::ExitCode;
