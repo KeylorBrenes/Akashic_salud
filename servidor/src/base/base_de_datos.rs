@@ -1,5 +1,6 @@
 //! La base de datos del servicio: conexión, migraciones y comprobación.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -7,6 +8,7 @@ use sqlx::migrate::MigrateError;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{ConnectOptions, Connection};
 use tokio::sync::Mutex;
+use tokio::task::JoinError;
 use tokio::time::Instant;
 
 const CONEXIONES_MAXIMAS: u32 = 10;
@@ -19,6 +21,8 @@ pub enum ErrorBase {
     Conexion(#[from] sqlx::Error),
     #[error("no se pudo poner al día la base de datos: {0}")]
     Migracion(#[from] MigrateError),
+    #[error("la comprobación de la base de datos se interrumpió: {0}")]
+    Interrumpida(#[from] JoinError),
 }
 
 pub struct BaseDeDatos {
@@ -26,7 +30,7 @@ pub struct BaseDeDatos {
     plazo: Duration,
     pool: PgPool,
     // El turno para comprobar, y cuándo empezó la última comprobación que salió bien.
-    ultima_lista: Mutex<Option<Instant>>,
+    ultima_lista: Arc<Mutex<Option<Instant>>>,
     // Si la base estuvo al día alguna vez.
     al_dia: AtomicBool,
 }
@@ -42,52 +46,39 @@ impl BaseDeDatos {
             opciones,
             plazo,
             pool,
-            ultima_lista: Mutex::new(None),
+            ultima_lista: Arc::new(Mutex::new(None)),
             al_dia: AtomicBool::new(false),
         }
     }
 
     /// Si la base responde y está al día en este momento; si le faltan migraciones, las aplica.
     /// Contesta dentro del plazo, contado desde la llamada, y solo hay una comprobación a la vez.
+    /// Una comprobación empezada no depende de quien la pidió: sigue hasta su propio límite.
     pub async fn comprobar(&self) -> Result<(), ErrorBase> {
         let llegada = Instant::now();
         let en_turno = async {
-            let mut ultima_lista = self.ultima_lista.lock().await;
+            let mut ultima_lista = Arc::clone(&self.ultima_lista).lock_owned().await;
             // Una que empezó después de esta llamada describe la base tan bien como una propia.
             if ultima_lista.is_some_and(|inicio| inicio > llegada) {
                 return Ok(());
             }
-            let inicio = Instant::now();
+            let opciones = self.opciones.clone();
             // Medio plazo: a quien espera detrás de un intento atascado le queda la otra mitad.
             let limite = self.plazo / 2;
-            tokio::time::timeout(limite, self.revisar(limite))
-                .await
-                .map_err(|_| ErrorBase::Plazo(limite))??;
-            *ultima_lista = Some(inicio);
-            Ok(())
+            // La tarea se queda con el turno: si quien la pidió vence, termina igual.
+            tokio::spawn(async move {
+                let inicio = Instant::now();
+                tokio::time::timeout(limite, revisar(opciones, limite))
+                    .await
+                    .map_err(|_| ErrorBase::Plazo(limite))??;
+                *ultima_lista = Some(inicio);
+                Ok(())
+            })
+            .await?
         };
         tokio::time::timeout(self.plazo, en_turno)
             .await
             .map_err(|_| ErrorBase::Plazo(self.plazo))?
-    }
-
-    // Una conexión propia, nunca del pool: si la red se cuelga y se abandona, el pool no se agota.
-    async fn revisar(&self, limite: Duration) -> Result<(), ErrorBase> {
-        // El servidor suelta también la sesión abandonada. Para PostgreSQL, 0 es "sin límite".
-        let limite_ms = limite.as_millis().max(1);
-        let mut conexion = self
-            .opciones
-            .clone()
-            .options([("statement_timeout", limite_ms)])
-            .connect()
-            .await?;
-        // `run_direct` y no `run`: con `run`, el futuro no se puede enviar entre hilos y la ruta
-        // no compila (sqlx lo tiene para eso).
-        sqlx::migrate!("../migrations")
-            .run_direct(None, &mut conexion, false)
-            .await?;
-        conexion.close().await?;
-        Ok(())
     }
 
     /// La única puerta a los datos: entrega el pool cuando la base ha estado al día una vez.
@@ -101,10 +92,26 @@ impl BaseDeDatos {
     }
 }
 
+// Una conexión propia, nunca del pool: si la red se cuelga y se abandona, el pool no se agota.
+async fn revisar(opciones: PgConnectOptions, limite: Duration) -> Result<(), ErrorBase> {
+    // El servidor suelta también la sesión abandonada. Para PostgreSQL, 0 es "sin límite".
+    let limite_ms = limite.as_millis().max(1);
+    let mut conexion = opciones
+        .options([("statement_timeout", limite_ms)])
+        .connect()
+        .await?;
+    // `run_direct` y no `run`: con `run`, el futuro no se puede enviar entre hilos y la ruta
+    // no compila (sqlx lo tiene para eso).
+    sqlx::migrate!("../migrations")
+        .run_direct(None, &mut conexion, false)
+        .await?;
+    conexion.close().await?;
+    Ok(())
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use std::collections::VecDeque;
-    use std::sync::Arc;
 
     use proptest::prelude::{Just, Strategy, prop_oneof};
     use proptest::test_runner::{Config, TestRunner};
@@ -443,12 +450,47 @@ pub(crate) mod tests {
         let resto = a_la_vez(&base, 4);
         yield_now().await;
         primera.abort();
-        la_del_turno_a_medio_plazo(resto, PLAZO).await;
+        todas_en_su_plazo(resto, PLAZO).await;
 
         tokio::time::resume();
         comprobar_pasando(&base, &mut entrantes, &destino)
             .await
             .unwrap();
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn tras_un_corte_con_preguntas_continuas_la_comprobacion_termina(
+        _: PgPoolOptions,
+        destino: PgConnectOptions,
+    ) {
+        let (opciones, mut entrantes) = intermediario(&destino).await;
+        let base = Arc::new(BaseDeDatos::nueva(opciones, PLAZO));
+        tokio::time::pause();
+        let segundo = Duration::from_secs(1);
+        // Dos comprobaciones atascadas seguidas, y detrás una llamada a la que casi no le quedará
+        // plazo cuando le toque el turno.
+        let atascadas = a_la_vez(&base, 2);
+        let _primera_muda = entrantes.recv().await.unwrap();
+        tokio::time::advance(segundo).await;
+        let casi_vencida = tokio::spawn(vencer(Arc::clone(&base), false));
+        yield_now().await;
+        tokio::time::advance(PLAZO / 2 - 2 * segundo).await;
+        let detras = tokio::spawn({
+            let base = Arc::clone(&base);
+            async move { base.comprobar().await }
+        });
+        let _segunda_muda = entrantes.recv().await.unwrap();
+        // La base ya está sana, pero tarda más que lo que le queda a quien tomó el turno.
+        let lenta = entrantes.recv().await.unwrap();
+        for llamada in atascadas {
+            llamada.await.unwrap();
+        }
+        tardo(casi_vencida, PLAZO).await;
+        tokio::time::resume();
+        pasar(lenta, &destino);
+
+        detras.await.unwrap().unwrap();
+        assert!(entrantes.try_recv().is_err());
     }
 
     #[sqlx::test(migrations = false)]
