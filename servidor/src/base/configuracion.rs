@@ -7,8 +7,7 @@ use sqlx::postgres::PgConnectOptions;
 const BIND_POR_DEFECTO: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 5090);
 
-/// Con qué arranca el servicio.
-#[derive(Debug)]
+/// Con qué arranca el servicio. Sin `Debug`: el de las opciones de la base escribe la clave.
 pub struct Configuracion {
     pub bind: SocketAddr,
     pub base: PgConnectOptions,
@@ -63,7 +62,10 @@ mod tests {
     }
 
     fn error(variables: &[(&str, &str)]) -> String {
-        leer(variables).expect_err("debe fallar").to_string()
+        let Err(error) = leer(variables) else {
+            panic!("debe fallar: {variables:?}")
+        };
+        error.to_string()
     }
 
     #[test]
