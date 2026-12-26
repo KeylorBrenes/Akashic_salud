@@ -1,13 +1,18 @@
 # Plan de pruebas de aceptación — EN-005
 
 - **Historia:** [EN-005](EN-005.md) · **Contrato:** [plan.md](plan.md)
-- Los seis criterios se comprueban con `specs/EN-005/EN-005.verify`. No hay pruebas de Playwright: `red-check.mjs` no aplica.
+- AC-01 a AC-06 se comprueban con `specs/EN-005/EN-005.verify` y AC-07 con `specs/EN-005/EN-005-AC-07.verify`. No hay pruebas de Playwright: `red-check.mjs` no aplica.
 - No hay pruebas de caracterización: `dominio` no tenía código de fechas, así que tampoco hay comportamiento previo que conservar.
 
 ## Qué hace el comando
 - Arma en una carpeta temporal un paquete que depende de `dominio` por ruta y de `chrono`, con copia de `Cargo.lock`. Corre `cargo fetch --locked` y después compila y prueba con `--offline` en `target/verify`.
 - Una prueba de Rust por criterio. Exige que corran y pasen exactamente las 6.
 - Salida `0`: cumple. `1` con `FALLO:`: no compila contra el contrato, `Cargo.lock` no está al día o una comprobación no se cumple. `127` con `INFRAESTRUCTURA:`: falta cargo, no hay red o falló el entorno; `run-verify.sh` no lo cuenta como RED.
+
+## Qué hace el comando de AC-07
+- Arma en una carpeta temporal un paquete que depende solo de `chrono` y corre `cargo clippy --offline -- -D warnings` en `target/verify`, con `CLIPPY_CONF_DIR` en `dominio`, `fuentes` y `servidor`: cada sección con la configuración que la rige.
+- Control: el mismo paquete sin `date_naive()` tiene que pasar. Con la llamada, clippy tiene que rechazarla por método prohibido y nombrar `dominio::fechas::dia`.
+- Salida `1` con `FALLO:`: alguna sección acepta la llamada, el aviso no nombra el módulo o la configuración de clippy está rota. `127` con `INFRAESTRUCTURA:`: falta cargo o clippy, no hay red, o clippy falla por una causa ajena (incluido el control).
 
 ## Casos independientes integrados (17 de `merged.json`, en su orden)
 | # | Criterio | Caso | Prueba |
@@ -52,6 +57,15 @@ OK   [verify] specs/EN-005/EN-005.verify (code 1)
 AES verify (red): OK
 ```
 
+AC-07: `bash ci/run-verify.sh red . specs/EN-005/EN-005-AC-07.verify`
+
+```
+── specs/EN-005/EN-005-AC-07.verify (red)
+   │ FALLO: clippy acepta date_naive() con la configuración de: dominio fuentes servidor
+OK   [verify] specs/EN-005/EN-005-AC-07.verify (code 1)
+AES verify (red): OK
+```
+
 ## Comprobación del propio programa de pruebas
 Contra un sustituto desechable de `dominio::fechas`, escrito solo desde el contrato, en una copia fuera del repositorio (ya borrada):
 - Con el sustituto: `test result: ok. 6 passed; 0 failed`, `OK: AC-01 a AC-06 (6 pruebas)`, salida 0 en 1,2 s con la caché caliente.
@@ -59,9 +73,16 @@ Contra un sustituto desechable de `dominio::fechas`, escrito solo desde el contr
 - Sin dependencias en caché y sin red: `INFRAESTRUCTURA: cargo no pudo traer las dependencias (¿sin red?)`, salida 127.
 - Sin cargo: `INFRAESTRUCTURA: no está cargo`, salida 127.
 
+AC-07, sobre una copia del repositorio fuera de él (ya borrada), cambiando sus dos `clippy.toml`:
+- Con la regla en los dos: rechazada en las tres secciones, `OK: AC-07`, salida 0.
+- Con la regla solo en `dominio`, o con la ruta mal escrita en el de la raíz: `FALLO`, `fuentes` y `servidor` aceptan la llamada.
+- Con un aviso que no nombra el módulo, o con el `clippy.toml` de la raíz roto: `FALLO`.
+
 ## Suposiciones que requieren decisión
-| # | Tipo | Suposición | Opción propuesta |
+Ninguna pendiente. Las tres están resueltas:
+
+| # | Tipo | Suposición | Resolución |
 |---|---|---|---|
-| S-01 | Interna | El contrato no fija el texto de los errores. La prueba pide mensajes distintos que contengan: invertido, "antes", "anterior", "invertid" o "termina"; sin días, "día" o "dia"; fuera de rango, "rango" o "representa". | Dejar el texto libre con esas palabras. |
-| S-02 | Interna | El paso 3 del plan de la historia (impedir que una sección corte los días con la hora universal) no tiene criterio de aceptación, así que ninguna prueba mira la regla del linter. | Proponer AC-07: "dado código que usa `date_naive`, el linter lo rechaza", con su comprobación; o dejar que el verificador revise la regla en TASK-001. |
-| S-03 | Interna | El contrato no dice qué da `ultimos_dias` cuando `ahora` es anterior a la primera hora local representable (`MIN_UTC`), donde `hora_local` se queda en el límite. | No probarlo; solo se exige que no haya pánico según el contrato, y lo cubren las propiedades del módulo. |
+| S-01 | Interna | El contrato no fija el texto de los errores. | Resuelta (D-05): basta que cada mensaje nombre su problema y que los tres sean distintos. |
+| S-02 | Interna | El paso 3 del plan de la historia no tenía criterio de aceptación. | Resuelta (D-06): se añadió AC-07, comprobado por `EN-005-AC-07.verify`. |
+| S-03 | Interna | El contrato no dice qué da `ultimos_dias` si `ahora` es anterior a la primera hora local representable. | Resuelta (D-07): solo se exige que no se caiga. |
