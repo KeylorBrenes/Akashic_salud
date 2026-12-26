@@ -8,7 +8,7 @@
 - **Datos que ve el rol:** solo código
 - **Depende de:** none
 - **Riesgo:** Medio (concurrencia y cancelación)
-- **Ciclos FAIL acumulados:** 0 / 3
+- **Ciclos FAIL acumulados:** 1 / 3
 
 ## Objetivo y resultado esperado
 AC-01, AC-02 y AC-03 quedan en verde y la regresión de EN-001 no cambia.
@@ -32,7 +32,7 @@ Dependencia autorizada: `url` 2, declarada en `[workspace.dependencies]` y usada
 ### Piezas
 | Pieza | Nueva | Responsabilidad |
 |---|---|---|
-| `base_de_datos.rs` · campo `ultima_lista: tokio::sync::Mutex<Option<Instant>>` | Sí | El turno para comprobar, y cuándo empezó la última comprobación que salió bien |
+| `base_de_datos.rs` · campo `ultima_lista: Arc<tokio::sync::Mutex<Option<Instant>>>` | Sí | El turno para comprobar, y cuándo empezó la última comprobación que salió bien |
 | `base_de_datos.rs` · `comprobar` | Cambia | Contestar dentro del plazo: esperar el turno, y comprobar solo si nadie lo hizo después de esta llamada |
 | `base_de_datos.rs` · función privada `revisar(&self) -> Result<(), ErrorBase>` | Sí | Lo que hoy hace el bloque `comprobacion`: conectar, poner al día y cerrar. Sin plazo propio |
 | `base_de_datos.rs` · `conexiones` | Cambia | Si la base nunca estuvo al día, `comprobar`; después, entregar el pool |
@@ -46,14 +46,17 @@ Ninguno. Un `Mutex` de Tokio (atiende en orden de llegada) basta como turno.
 1. Anota `llegada` (`tokio::time::Instant::now()`) **antes** de esperar nada.
 2. Todo lo demás va dentro de un `tokio::time::timeout(self.plazo, …)`: la espera del turno y la comprobación. Vencido, `ErrorBase::Plazo`.
 3. Con el turno en la mano: si `ultima_lista` es **estrictamente posterior** a `llegada`, contesta `Ok` sin tocar la base. Esa comprobación empezó después de la pregunta, así que describe la base igual que una propia.
-4. Si no, anota `inicio`, llama a `revisar` con un límite propio de **la mitad del plazo** (D-08) y, solo si salió bien, guarda `inicio`. Vencido ese límite, contesta `ErrorBase::Plazo` con ese medio plazo y suelta el turno, sin reintentar.
+4. Si no, empieza una comprobación **independiente de quien la pidió** (D-09): una tarea de Tokio (`tokio::spawn`) que se queda con el turno. Anota `inicio`, corre `revisar` con un límite propio de **la mitad del plazo** (D-08), guarda `inicio` solo si salió bien y suelta el turno al terminar. Vencido su límite, el error es `ErrorBase::Plazo` con ese medio plazo, sin reintentar.
+5. Quien la empezó espera el resultado de la tarea dentro de su propio plazo. Si vence o se cancela, la tarea sigue.
 
-Por qué la mitad: el turno se atiende en orden, así que quien pregunta con la base ya sana tiene delante, como mucho, un intento atascado. Ese intento acaba en medio plazo y le queda la otra mitad para el suyo. Con el plazo entero, una conexión muerta deja sin tiempo a quien pregunta después.
+Para que la tarea se quede con el turno, el `Mutex` va en un `Arc` y se toma con `lock_owned`; `revisar` recibe las opciones y el límite en vez de `&self`. Si la tarea entra en pánico, su `JoinError` es una variante nueva de `ErrorBase`.
+
+Por qué se cumple la invariante 5: cuando llega una pregunta con la base ya sana, la comprobación en curso acaba en medio plazo como mucho. La siguiente empieza enseguida, después de esa llegada, con medio plazo entero para ella, sea quien sea quien tomó el turno. Su éxito sirve a todos los que esperaban. Si la comprobación dependiera de quien la empezó, el turno caería siempre en quien más lleva esperando, al que casi no le queda plazo, y con preguntas continuas ninguna terminaría.
 
 Consecuencias que hay que conservar:
 - **Solo se comparte el éxito.** Quien esperaba detrás de un fallo comprueba por su cuenta con el plazo que le queda.
 - **Se guarda el inicio, nunca el final:** con el final, una pregunta hecha a mitad de una comprobación heredaría un "listo" anterior a ella.
-- **Cancelar no deja nada roto:** al soltar el futuro (plazo vencido o cliente que cuelga) se libera el turno y no se guarda nada. No se usa `tokio::spawn`.
+- **Cancelar no deja nada roto:** al soltar el futuro (plazo vencido o cliente que cuelga), quien esperaba deja la cola, y una comprobación ya empezada termina por su cuenta y suelta el turno.
 - Cien preguntas a la vez cuestan una o dos comprobaciones.
 
 ### La conexión que se abandona
@@ -72,14 +75,14 @@ Si el plazo vence mientras PostgreSQL espera un bloqueo, el cliente suelta el so
 ### Lo que no se hace
 - No hay respuesta guardada por un tiempo ("listo hace menos de 1 s"): daría un falso listo.
 - No hay semáforo ni número de comprobaciones configurable: es una.
-- No hay canal, tarea en segundo plano ni resultado de error compartido.
+- No hay canal, tarea permanente que vigile la base ni resultado de error compartido. La única tarea es la de cada comprobación, que acaba en medio plazo como mucho.
 - No se añade un tipo para la URL ni para las opciones.
 - La lista de opciones no se lee del código de `sqlx`: una prueba avisa si cambia.
 
 ## Estados que introduce
 | Estado | Lo crea | Lo limpia |
 |---|---|---|
-| Turno ocupado | Una comprobación en curso | Su fin, su medio plazo o su cancelación |
+| Turno ocupado | Una comprobación en curso | Su fin o su medio plazo |
 | Última comprobación buena | Un éxito de `revisar` | Nada; solo vale para quien llegó antes de que empezara |
 
 ## Pruebas técnicas que pide la nota
@@ -89,11 +92,13 @@ Sin esperar tiempo real: el oyente mudo que ya existe, con el reloj en pausa (`s
 |---|---|
 | Plazos | Muchas llamadas a la vez, mezclando `comprobar` y `conexiones`: la que tiene el turno vence a medio plazo y ninguna pasa de su plazo. Otra que llega más tarde tampoco pasa del suyo |
 | Conexión muerta | Una comprobación se atasca en una conexión que nunca contesta; la base queda sana para las conexiones nuevas y **justo después** llega otra pregunta: recibe `Ok` dentro de su plazo, con la primera conexión todavía abierta y muda |
-| Cancelación | Con la base muda, se suelta la que tiene el turno: las que esperan vencen a tiempo, y con la base de vuelta la siguiente da `Ok` |
-| Fases | La base deja pasar los primeros mensajes y luego enmudece, y también enmudece después de haber estado sana: ninguna llamada a la vez pasa de su plazo, que no se reinicia |
+| Cancelación | Con la base muda, se cancela quien empezó la comprobación: ninguna de las que esperan pasa de su plazo, y con la base de vuelta la siguiente da `Ok` |
+| Recuperación con carga | Varias comprobaciones atascadas seguidas dejan el turno a quien está a punto de vencer. Con la base ya sana, pero más lenta que lo que le queda a esa llamada, esta vence y la comprobación sigue: quien esperaba detrás recibe `Ok` de ella, sin abrir otra conexión |
+| Mínimo del límite | Con un plazo menor de 2 ms, el servidor recibe `statement_timeout=1`, no 0 |
+| Fases | La base deja pasar los primeros mensajes y luego enmudece, también con la puesta al día ya empezada, y también después de haber estado sana (y al volver, la siguiente da `Ok`): ninguna llamada a la vez pasa de su plazo, que no se reinicia |
 | Por HTTP | Con la base muda, varias `GET /api/ready` a la vez dan 503 en su plazo, y `GET /api/health` da 200 mientras tanto |
 | Una a la vez | Base real y vacía, 50 `comprobar` simultáneas: todas `Ok` y la base al día; las sesiones que PostgreSQL llegó a abrir son muchas menos que 50 (una secuencia o `pg_stat_database.sessions`, no un muestreo) |
-| Sin "listo" heredado | Contra un modelo simple: secuencias generadas de "llega una pregunta", "la base cae", "la base vuelve" y "termina la comprobación en curso"; ninguna pregunta recibe un "listo" de una comprobación que empezó antes que ella. Caso mínimo como prueba fija: A con la comprobación retenida, cae la base, llega B, se suelta A; B falla |
+| Sin "listo" heredado | Contra un modelo simple: secuencias generadas de "llega una pregunta", "la base cae", "la base vuelve" y "termina la comprobación en curso"; ninguna pregunta recibe un "listo" de una comprobación que empezó antes que ella. Toda espera de la prueba tiene un límite, para que un "listo" heredado la haga fallar y no colgarse. Caso mínimo como prueba fija: A con la comprobación retenida, cae la base, llega B, se suelta A; B falla |
 | Sesión abandonada | Una transacción retiene `_sqlx_migrations` en modo exclusivo; varias `comprobar` con un plazo corto vencen, y las sesiones de la base bajan hasta quedar solo la que retiene, sin soltar el bloqueo |
 | `conexiones` | La prueba que ya existe sigue igual |
 | Opciones | Propiedad con oráculo independiente: para nombres generados (los conocidos, sus vecinos y texto cualquiera, codificados o no), `desde` acepta exactamente cuando el cliente no escribe su aviso "ignoring unrecognized connect parameter", capturado con un `tracing` de prueba. Aparte, `options[x` sin cerrar y `options[a]b`: el cliente los ignora **sin** aviso, y aquí se rechazan. Una opción desconocida antes, después y entre conocidas; sin valor; `a%26sslmod%3Dx` como valor de una conocida se acepta |
@@ -121,8 +126,8 @@ bash ci/validate.sh
 ```
 
 ## Presupuesto
-- **Producción:** 70 (base de datos 35, configuración 30, `Cargo` 2)
-- **Pruebas:** 600
+- **Producción:** 85 (base de datos 50, configuración 33, `Cargo` 2)
+- **Pruebas:** 720
 
 ## Plan de commits
 1. `fix(BUG-001): cada espera por la base tiene su propio plazo y se comprueba una vez` — AC-01 y AC-02, con sus pruebas

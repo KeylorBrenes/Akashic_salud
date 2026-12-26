@@ -25,7 +25,7 @@ Ninguna ruta usa `conexiones` todavía, así que no hay borde HTTP. `BUG-001-AC-
 - **Invariante 1:** toda llamada contesta en `plazo` o menos desde que se hizo, con cualquier número de llamadas y aunque otra se cancele.
 - **Invariante 2:** un "listo" viene de una comprobación que empezó después de la pregunta. Contraejemplo: la base cae mientras una comprobación termina; quien pregunta después no puede heredar ese "listo".
 - **Invariante 3:** Salud tiene como mucho una comprobación abierta.
-- **Invariante 5:** una pregunta hecha con la base ya sana recibe "listo", aunque otra comprobación siga atascada en una conexión muerta, siempre que comprobar una base sana tarde menos de medio plazo.
+- **Invariante 5:** una pregunta hecha con la base ya sana recibe "listo", aunque otra comprobación siga atascada en una conexión muerta, siempre que comprobar una base sana tarde menos de medio plazo. Vale también con preguntas continuas y aunque quien empezó la comprobación venza o se cancele antes de que termine.
 - **Invariante 4:** `DATABASE_URL` se acepta exactamente cuando el cliente no ignora ninguna opción. Oráculo independiente: el aviso que el propio cliente escribe en el registro, salvo los nombres que empiezan por `options[` y no terminan en `]`, que descarta sin avisar y se prueban aparte.
 - Fuzzing P3: no aplica. No hay un analizador propio: la URL la descompone la biblioteca `url`, y solo se compara el nombre de cada opción.
 
