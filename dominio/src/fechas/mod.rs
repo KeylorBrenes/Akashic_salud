@@ -15,6 +15,10 @@ const COSTA_RICA: FixedOffset = match FixedOffset::west_opt(6 * 3600) {
 /// Fecha y hora de Costa Rica (UTC−6, sin zona) de un instante, venga con la diferencia horaria
 /// que venga.
 /// Si no se puede representar, se queda en `NaiveDateTime::MIN`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "aquí se convierte el instante a la hora de Costa Rica que usa dia"
+)]
 pub fn hora_local<Z: TimeZone>(instante: &DateTime<Z>) -> NaiveDateTime {
     // `checked_add_offset` conserva los segundos intercalares; restar un `TimeDelta` no.
     instante
@@ -37,7 +41,7 @@ pub fn desde_hora_local(local: NaiveDateTime) -> Option<DateTime<FixedOffset>> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeDelta, Utc};
+    use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, Utc};
     use proptest::prelude::*;
 
     use super::*;
@@ -61,14 +65,23 @@ mod tests {
         (rango, 0..1_000_000_000u32).prop_map(|(s, n)| DateTime::from_timestamp(s, n).unwrap())
     }
 
+    /// Fecha y hora sin zona a `s` segundos de 1970; `n` desde 10^9 es un segundo intercalar.
+    fn sin_zona_desde(s: i64, n: u32) -> Option<NaiveDateTime> {
+        let dias = i32::try_from(s.div_euclid(86_400)).ok()?;
+        let fecha = NaiveDate::from_num_days_from_ce_opt(dias + 719_163)?;
+        let segundo = u32::try_from(s.rem_euclid(86_400)).ok()?;
+        let hora = NaiveTime::from_num_seconds_from_midnight_opt(segundo, n)?;
+        Some(fecha.and_time(hora))
+    }
+
     /// Cualquier fecha y hora sin zona, incluidos los segundos intercalares.
     fn sin_zona() -> impl Strategy<Value = NaiveDateTime> {
         let rango = NaiveDateTime::MIN.and_utc().timestamp()..=DateTime::<Utc>::MAX_UTC.timestamp();
         (rango, 0..1_000_000_000u32, any::<bool>()).prop_map(|(s, n, intercalar)| {
-            let base = DateTime::from_timestamp(s, n).unwrap().naive_utc();
-            let salto = DateTime::from_timestamp(s - s.rem_euclid(60) + 59, n + 1_000_000_000);
+            let base = sin_zona_desde(s, n).unwrap();
+            let salto = sin_zona_desde(s - s.rem_euclid(60) + 59, n + 1_000_000_000);
             if intercalar {
-                salto.map_or(base, |t| t.naive_utc())
+                salto.unwrap_or(base)
             } else {
                 base
             }
