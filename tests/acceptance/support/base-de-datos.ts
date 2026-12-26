@@ -34,6 +34,9 @@ export function baseDePrueba() {
       return `${esquema}://${nombre}:${clave}@127.0.0.1:${puerto}/${nombre}`;
     },
     crearRol: () => consultarBase(`CREATE ROLE ${nombre} LOGIN PASSWORD '${clave}'`),
+    // Tope de sesiones del rol de Salud: las conexiones que le quedan libres.
+    limitarConexiones: (tope: number) =>
+      consultarBase(`ALTER ROLE ${nombre} CONNECTION LIMIT ${tope}`),
     crear: () => consultarBase(`CREATE DATABASE ${nombre} OWNER ${nombre}`),
     borrar: () => consultarBase(`DROP DATABASE IF EXISTS ${nombre} WITH (FORCE)`),
     borrarRol: () => consultarBase(`DROP ROLE IF EXISTS ${nombre}`),

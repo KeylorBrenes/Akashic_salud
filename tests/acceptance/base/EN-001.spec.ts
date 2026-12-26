@@ -13,9 +13,10 @@ import {
   pedir,
 } from '../support/api';
 import { puertoPostgres } from '../support/base-de-datos';
+import { etiquetasDe } from '../support/etiquetas';
 import { test, type Entorno, type Proceso } from '../support/servicio';
 
-const etiquetas = (criterio: string) => ({ tag: ['@EN-001', `@EN-001-${criterio}`] });
+const etiquetas = etiquetasDe('EN-001');
 
 // La clave de la base no aparece ni en la respuesta ni en lo que Salud escribe.
 function sinSecretos(texto: string, proceso: Proceso, clave: string) {

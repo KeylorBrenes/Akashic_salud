@@ -1,1 +1,7 @@
 allow-unwrap-in-tests = true
+# Los días son los de Costa Rica y solo los calcula dominio::fechas.
+disallowed-methods = [
+    { path = "chrono::DateTime::date_naive", allow-invalid = true, reason = "usa dominio::fechas::dia: el día es el de Costa Rica" },
+    { path = "chrono::DateTime::naive_utc", allow-invalid = true, reason = "usa dominio::fechas::dia: el día es el de Costa Rica" },
+    { path = "chrono::DateTime::naive_local", allow-invalid = true, reason = "usa dominio::fechas::dia: el día es el de Costa Rica" },
+]
