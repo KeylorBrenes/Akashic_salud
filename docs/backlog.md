@@ -24,6 +24,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 |---|---|---|---|---|---|---|---|---|---|
 | EN-001 | Enabler | — | Para probar las historias de punta a punta, necesitamos el servicio funcionando con un caso mínimo y sus comprobaciones automáticas | — | 5 | P0 | REL-001 | — | Draft |
 | BUG-001 | Bug | — | La base de datos no pone tope a las esperas ni a las comprobaciones simultáneas, y una opción mal escrita en su dirección se ignora sin aviso | EN-001 | 2 | P0 | REL-001 | Menor | Draft |
+| CH-001 | Chore | — | Para que la CI no falle al azar, necesitamos otra fuente de la imagen de PostgreSQL cuando la primera niega la descarga | EN-001 | 1 | P0 | REL-001 | — | Draft |
 | SP-001 | Spike | Datos del reloj | Para programar la carga automática sin sorpresas, necesitamos comprobar que una cuenta de servicio de Google lee las cinco carpetas de Health Sync: listar, detectar novedades y descargar | — | 2 | P0 | REL-001 | — | Draft |
 | EN-008 | Enabler | Datos del reloj | Para probar sin exponer datos reales, necesitamos un conjunto de datos de ejemplo con los casos raros conocidos | — | 3 | P0 | REL-001 | — | Draft |
 | EN-005 | Enabler | — | Para que los días coincidan con la realidad, necesitamos tratar las fechas en la hora de Costa Rica | EN-001 | 2 | P0 | REL-001 | — | Draft |
@@ -271,6 +272,7 @@ Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`)
   2. Las comprobaciones de `/api/ready` abiertas a la vez tienen un tope que cabe en las 15 conexiones del servidor, y con la base sana ninguna da 503 por esa causa. Hoy no hay tope (visto en el código, sin reproducir).
   3. Un parámetro desconocido en `DATABASE_URL` impide arrancar: código 2, nombra la variable y no muestra el valor (dueño, 2026-12-26). Hoy `?sslmod=…` se ignora sin aviso.
   Severidad Menor: hoy ninguna ruta usa `conexiones` y ningún criterio aceptado se rompe.
+- CH-001: Sin carril: solo toca `ci/postgres.sh` y la regla de imágenes de `CLAUDE.md`. Origen: EN-005. El 2026-12-26, `public.ecr.aws` negó tres veces la descarga (`Data limit exceeded`; corridas 51992558145, 52000767639 y 52000995865). El dueño aprobó usar `mirror.gcr.io/library/postgres:19-alpine`, la copia de Google, solo cuando Amazon la niegue. Docker Hub sigue sin usarse directamente.
 - SP-001: Carril `drive`. Añadido en la incepción: la arquitectura pide probarlo antes de programar el resto. Necesita que el dueño cree la cuenta de servicio y le comparta las carpetas como lectora. Comprueba también cómo se llaman los archivos dentro de cada carpeta y cada cuánto cambian. No necesita EN-001.
 - EN-008: Carril `ejemplos`. La usan: Todas las de importación y análisis. Cubre los ocho casos raros de `context/akashic-salud-notas-tecnicas.md`. Puede empezar ya con pulso, pasos, oxígeno y sueño. Para terminar necesita que el dueño deje en `context/muestras/` un archivo real de cada tipo: las notas no traen las columnas de las actividades ni los nombres de los archivos. Las fechas y los valores se cambian antes de entrar al repositorio, que es público. No necesita EN-001.
 - EN-005: Carril `fechas`. La usan: Todas las que usan fechas.
