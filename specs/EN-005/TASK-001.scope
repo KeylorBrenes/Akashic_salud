@@ -1,7 +1,0 @@
-dominio/src/fechas/**
-dominio/src/lib.rs
-dominio/Cargo.toml
-dominio/clippy.toml
-clippy.toml
-Cargo.toml
-Cargo.lock
