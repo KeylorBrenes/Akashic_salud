@@ -295,6 +295,15 @@ mod tests {
         instante.with_timezone(&zona)
     }
 
+    /// Segundos: cercanos, para que los instantes coincidan a menudo, o lejanos.
+    fn instante() -> impl Strategy<Value = i64> {
+        prop_oneof![-2..3_i64, -4_000_000_000..4_000_000_000_i64]
+    }
+
+    fn diferencia() -> impl Strategy<Value = chrono::FixedOffset> {
+        (-86_399..86_400).prop_map(|s| chrono::FixedOffset::east_opt(s).expect("menos de un día"))
+    }
+
     fn lapso(inicio: i64, fin: i64) -> Periodo {
         Periodo::nuevo(en(inicio), en(fin)).expect("período válido")
     }
@@ -344,6 +353,51 @@ mod tests {
                 .prop_flat_map(|v| (Just(v.clone()), Just(v).prop_shuffle()))
         ) {
             prop_assert_eq!(noche(&barajados), noche(&lapsos));
+        }
+
+        #[test]
+        fn el_dispositivo_se_guarda_sin_espacios_en_los_extremos(
+            antes in r"\s{0,4}",
+            nucleo in r"([^\s](.{0,8}[^\s])?)?",
+            despues in r"\s{0,4}",
+        ) {
+            let escrito = format!("{antes}{nucleo}{despues}");
+            match Dispositivo::nuevo(&escrito) {
+                Ok(dispositivo) => {
+                    prop_assert!(!nucleo.is_empty());
+                    prop_assert_eq!(dispositivo.nombre(), &nucleo);
+                    prop_assert_eq!(Dispositivo::nuevo(dispositivo.nombre()), Ok(dispositivo.clone()));
+                }
+                Err(motivo) => {
+                    prop_assert!(nucleo.is_empty());
+                    prop_assert_eq!(motivo, DatoInvalido::DispositivoVacio);
+                }
+            }
+        }
+
+        #[test]
+        fn un_periodo_termina_en_un_instante_posterior(
+            (inicio, fin) in (instante(), instante()),
+            (zona_inicio, zona_fin) in (diferencia(), diferencia()),
+        ) {
+            let periodo = Periodo::nuevo(
+                en(inicio).with_timezone(&zona_inicio),
+                en(fin).with_timezone(&zona_fin),
+            );
+            prop_assert_eq!(periodo.is_ok(), fin > inicio);
+        }
+
+        #[test]
+        fn distancia_y_calorias_son_finitas_y_no_negativas(
+            x in prop_oneof![prop::num::f64::ANY, -5.0..5.0]
+        ) {
+            let vale = x.is_finite() && x >= 0.0;
+            let distancia = Resumen { distancia_m: Some(x), ..Resumen::default() };
+            let calorias = Resumen { calorias: Some(x), ..Resumen::default() };
+            for resumen in [distancia, calorias] {
+                let actividad = Actividad::nueva(TipoActividad::Otra, lapso(0, 60), resumen);
+                prop_assert_eq!(actividad.is_ok(), vale);
+            }
         }
     }
 
