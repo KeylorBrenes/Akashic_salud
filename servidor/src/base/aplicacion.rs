@@ -32,16 +32,22 @@ mod tests {
     use std::time::Duration;
 
     use sqlx::postgres::PgConnectOptions;
+    use tokio::time::Instant;
 
     use super::*;
     use crate::base::base_de_datos::BaseDeDatos;
+    use crate::base::base_de_datos::tests::oyente;
 
+    const PLAZO: Duration = Duration::from_secs(4);
     const PROPIA: &str = "/api/openapi.json";
 
     fn app() -> Router {
         // Nadie escucha en el puerto 1: esta aplicación no tiene base.
-        let opciones = PgConnectOptions::new().host("127.0.0.1").port(1);
-        let base = BaseDeDatos::nueva(opciones, Duration::from_secs(4));
+        app_con(PgConnectOptions::new().host("127.0.0.1").port(1))
+    }
+
+    fn app_con(opciones: PgConnectOptions) -> Router {
+        let base = BaseDeDatos::nueva(opciones, PLAZO);
         aplicacion(Arc::new(Estado {
             base,
             version: env!("CARGO_PKG_VERSION"),
@@ -49,12 +55,16 @@ mod tests {
     }
 
     async fn pedir(metodo: &str, ruta: &str) -> Response {
+        pedir_a(app(), metodo, ruta).await
+    }
+
+    async fn pedir_a(app: Router, metodo: &str, ruta: &str) -> Response {
         let peticion = Request::builder()
             .method(metodo)
             .uri(ruta)
             .body(Body::empty())
             .unwrap();
-        app().oneshot(peticion).await.unwrap()
+        app.oneshot(peticion).await.unwrap()
     }
 
     async fn cuerpo(respuesta: Response) -> Value {
@@ -138,6 +148,28 @@ mod tests {
                 "detail": "El servicio no puede usar su base de datos.",
             })
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn con_la_base_muda_cada_pregunta_vence_en_su_plazo_y_sigue_vivo() {
+        let (opciones, _mudas) = oyente().await;
+        let app = app_con(opciones);
+        let desde = Instant::now();
+        let preguntas: Vec<_> = (0..5)
+            .map(|_| tokio::spawn(pedir_a(app.clone(), "GET", "/api/ready")))
+            .collect();
+
+        let vivo = pedir_a(app, "GET", "/api/health").await;
+        assert_eq!(vivo.status(), StatusCode::OK);
+        assert!(desde.elapsed() < PLAZO);
+
+        for pregunta in preguntas {
+            assert_eq!(
+                pregunta.await.unwrap().status(),
+                StatusCode::SERVICE_UNAVAILABLE
+            );
+        }
+        assert!(desde.elapsed() <= PLAZO + Duration::from_millis(1));
     }
 
     #[tokio::test]
