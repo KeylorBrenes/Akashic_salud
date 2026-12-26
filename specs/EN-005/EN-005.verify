@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# EN-005 (AC-01 a AC-06): prueba la interfaz pública de `dominio::fechas` desde un paquete propio.
+# Salida: 0 cumple · 1 FALLO (no compila o una comprobación no se cumple) · 127 INFRAESTRUCTURA (no dice nada del código).
+set -uo pipefail
+infra() { echo "INFRAESTRUCTURA: $*"; exit 127; }
+fallo() { echo "FALLO: $*"; exit 1; }
+command -v cargo >/dev/null 2>&1 || infra "no está cargo"
+root=$(git rev-parse --show-toplevel) && cd "$root" || infra "no se encontró el repositorio"
+tmp=$(mktemp -d) || infra "no se pudo crear la carpeta temporal"
+trap 'rm -rf "$tmp"' EXIT
+
+if ! cargo fetch --locked >"$tmp/fetch" 2>&1; then
+  tail -n 15 "$tmp/fetch"
+  grep -qE 'needs to be updated|because --locked' "$tmp/fetch" && fallo "Cargo.lock no está al día"
+  infra "cargo no pudo traer las dependencias (¿sin red?)"
+fi
+
+mkdir -p "$tmp/src" "$tmp/tests" && cp Cargo.lock "$tmp/Cargo.lock" && : >"$tmp/src/lib.rs" || infra "no se pudo armar el paquete"
+cat >"$tmp/Cargo.toml" <<TOML
+[package]
+name = "verifica-en005"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[dependencies]
+dominio = { path = "$root/dominio" }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+[workspace]
+TOML
+
+cat >"$tmp/tests/criterios.rs" <<'RUST'
+use chrono::{DateTime, Days, FixedOffset, NaiveDate, NaiveDateTime, TimeDelta, Utc, Weekday, Datelike};
+use dominio::fechas::{Periodo, PeriodoInvalido, desde_hora_local, dia, hora_local};
+
+fn f(t: &str) -> NaiveDate { t.parse().unwrap() }
+fn l(t: &str) -> NaiveDateTime { t.parse().unwrap() }
+fn i(t: &str) -> DateTime<FixedOffset> { DateTime::parse_from_rfc3339(t).unwrap() }
+fn u(t: &str) -> DateTime<Utc> { i(t).with_timezone(&Utc) }
+fn horas(h: i64) -> TimeDelta { TimeDelta::hours(h) }
+fn zona(h: i32) -> FixedOffset { FixedOffset::east_opt(h * 3600).unwrap() }
+/// Instante, hora de Costa Rica esperada y su día.
+fn es(instante: &str, local: &str) {
+    assert_eq!(hora_local(&i(instante)), l(local), "hora_local({instante})");
+    assert_eq!(dia(&i(instante)), l(local).date(), "dia({instante})");
+}
+/// Oráculo independiente: día de Costa Rica con enteros desde 1970, sin zonas de chrono.
+fn dia_oraculo(segundos: i64) -> NaiveDate {
+    let n = (segundos - 21_600).div_euclid(86_400);
+    let base = f("1970-01-01");
+    if n >= 0 { base + Days::new(n as u64) } else { base - Days::new(n.unsigned_abs()) }
+}
+/// La hora sin zona da este instante UTC, con diferencia -06:00.
+fn convierte(local: NaiveDateTime, utc: NaiveDateTime) {
+    let r = desde_hora_local(local).unwrap_or_else(|| panic!("desde_hora_local({local:?}) dio None"));
+    assert_eq!(r.naive_utc(), utc, "instante de {local:?}");
+    assert_eq!(r.offset().local_minus_utc(), -21_600, "diferencia de {local:?}");
+}
+fn periodo(r: Result<Periodo, PeriodoInvalido>, desde: NaiveDate, hasta: NaiveDate) -> Periodo {
+    let p = r.unwrap_or_else(|e| panic!("se rechazó {desde:?}..{hasta:?}: {e:?}"));
+    assert_eq!((p.desde(), p.hasta()), (desde, hasta));
+    p
+}
+
+#[test]
+fn ac_01_el_dia_cambia_a_la_medianoche_de_costa_rica() {
+    // La historia: lunes 23:59 y martes 00:00; en UTC ambas son martes.
+    es("2026-12-22T05:59:00Z", "2026-12-21T23:59:00");
+    es("2026-12-22T06:00:00Z", "2026-12-22T00:00:00");
+    assert_eq!(dia(&u("2026-12-22T05:59:00Z")).weekday(), Weekday::Mon);
+    assert_eq!(dia(&u("2026-12-22T06:00:00Z")).weekday(), Weekday::Tue);
+    es("2026-12-22T05:59:59.999999999Z", "2026-12-21T23:59:59.999999999");
+    es("2026-12-22T05:59:59Z", "2026-12-21T23:59:59");
+    // D-03: seis horas fijas también en los meses con horario de verano histórico.
+    es("1992-02-15T05:59:59Z", "1992-02-14T23:59:59");
+    convierte(l("1992-02-14T23:59:59"), l("1992-02-15T05:59:59"));
+    // Barrido contra el oráculo: antes y después de 1970, a ambos lados de cada corte.
+    for n in (-20_000i64..40_000).step_by(37) {
+        for s in [21_599, 21_600, 43_200, 86_399] {
+            let segundos = n * 86_400 + s;
+            let t = DateTime::from_timestamp(segundos, 0).unwrap();
+            assert_eq!(dia(&t), dia_oraculo(segundos), "dia({t})");
+        }
+    }
+}
+
+#[test]
+fn ac_02_cuenta_el_instante_y_no_la_zona_en_que_llega() {
+    es("2026-12-22T06:00:00+01:00", "2026-12-21T23:00:00");
+    es("2026-12-21T22:00:00-08:00", "2026-12-22T00:00:00");
+    // Extremos cuya hora de origen no es representable: se convierte desde el instante.
+    let alto = DateTime::<Utc>::MAX_UTC.with_timezone(&zona(14));
+    assert_eq!(hora_local(&alto), NaiveDateTime::MAX - horas(6));
+    assert_eq!(dia(&alto), NaiveDate::MAX);
+    let bajo = DateTime::<Utc>::MIN_UTC.with_timezone(&zona(-12));
+    assert_eq!(hora_local(&bajo), NaiveDateTime::MIN);
+    assert_eq!(dia(&bajo), NaiveDate::MIN);
+}
+
+#[test]
+fn ac_03_una_hora_sin_zona_es_hora_de_costa_rica() {
+    for (local, utc) in [
+        ("2026-12-04T00:41:00", "2026-12-04T06:41:00"),
+        ("2026-12-04T23:41:00", "2026-12-05T05:41:00"),
+    ] {
+        convierte(l(local), l(utc));
+        assert_eq!(dia(&desde_hora_local(l(local)).unwrap()), f("2026-12-04"));
+    }
+    // Solo se rechaza lo que no se puede representar, sin pánico.
+    let ultima = NaiveDateTime::MAX - horas(6);
+    convierte(ultima, NaiveDateTime::MAX);
+    assert_eq!(desde_hora_local(ultima + TimeDelta::nanoseconds(1)), None);
+    assert_eq!(desde_hora_local(NaiveDateTime::MAX), None);
+    convierte(NaiveDateTime::MIN, NaiveDateTime::MIN + horas(6));
+    // En los extremos, hora_local resta seis horas o se queda en el límite.
+    let min = DateTime::<Utc>::MIN_UTC;
+    assert_eq!(hora_local(&min), NaiveDateTime::MIN);
+    assert_eq!(hora_local(&(min + horas(6))), NaiveDateTime::MIN);
+    assert_eq!(hora_local(&(min + horas(6) + TimeDelta::seconds(1))), NaiveDateTime::MIN + TimeDelta::seconds(1));
+    assert_eq!(hora_local(&DateTime::<Utc>::MAX_UTC), NaiveDateTime::MAX - horas(6));
+}
+
+#[test]
+fn ac_04_un_periodo_incluye_dias_completos() {
+    let nov = periodo(Periodo::entre(f("2026-11-01"), f("2026-11-30")), f("2026-11-01"), f("2026-11-30"));
+    let r = nov.instantes();
+    assert_eq!(r, u("2026-11-01T06:00:00Z")..u("2026-12-01T06:00:00Z"));
+    for (t, dentro) in [
+        ("2026-11-01T05:59:59.999999999Z", false),
+        ("2026-11-01T06:00:00Z", true),
+        ("2026-12-01T05:59:59.999999999Z", true),
+        ("2026-12-01T06:00:00Z", false),
+    ] {
+        assert_eq!(r.contains(&u(t)), dentro, "{t}");
+    }
+    let uno = periodo(Periodo::entre(f("2026-11-15"), f("2026-11-15")), f("2026-11-15"), f("2026-11-15"));
+    assert_eq!(uno.instantes(), u("2026-11-15T06:00:00Z")..u("2026-11-16T06:00:00Z"));
+    assert_eq!(uno.instantes().end - uno.instantes().start, horas(24));
+}
+
+#[test]
+fn ac_05_los_ultimos_dias_terminan_hoy_en_costa_rica() {
+    let ahora = u("2026-12-27T02:00:00Z"); // sábado 26, 20:00 en Costa Rica
+    let siete = periodo(Periodo::ultimos_dias(7, &ahora), f("2026-12-20"), f("2026-12-26"));
+    assert_eq!(siete.desde().weekday(), Weekday::Sun);
+    assert_eq!(siete.hasta().weekday(), Weekday::Sat);
+    let hoy = periodo(Periodo::ultimos_dias(1, &ahora), f("2026-12-26"), f("2026-12-26"));
+    assert_eq!(hoy.instantes(), u("2026-12-26T06:00:00Z")..u("2026-12-27T06:00:00Z"));
+    for (t, desde, hasta) in [
+        ("2026-12-27T05:59:59.999999999Z", "2026-12-20", "2026-12-26"),
+        ("2026-12-27T06:00:00Z", "2026-12-21", "2026-12-27"),
+        // `ahora` con otra diferencia horaria, cuya fecha de origen es otra.
+        ("2026-12-26T22:00:00-08:00", "2026-12-21", "2026-12-27"),
+        ("2026-12-27T07:00:00+09:00", "2026-12-20", "2026-12-26"),
+    ] {
+        periodo(Periodo::ultimos_dias(7, &i(t)), f(desde), f(hasta));
+    }
+}
+
+#[test]
+fn ac_06_un_periodo_imposible_se_rechaza_y_dice_por_que() {
+    use PeriodoInvalido::{FueraDeRango, Invertido, SinDias};
+    let ahora = u("2026-12-27T02:00:00Z");
+    assert_eq!(Periodo::entre(f("2026-11-30"), f("2026-11-29")), Err(Invertido));
+    assert_eq!(Periodo::ultimos_dias(0, &ahora), Err(SinDias));
+    assert_eq!(Periodo::entre(NaiveDate::MAX, NaiveDate::MIN), Err(Invertido));
+
+    // La última medianoche representable.
+    let penultimo = NaiveDate::MAX - Days::new(1);
+    let fin = NaiveDate::MAX.and_hms_opt(6, 0, 0).unwrap().and_utc();
+    assert_eq!(Periodo::entre(NaiveDate::MAX, NaiveDate::MAX), Err(FueraDeRango));
+    let p = periodo(Periodo::entre(penultimo, penultimo), penultimo, penultimo);
+    assert_eq!(p.instantes().end, fin);
+    let p = periodo(Periodo::entre(NaiveDate::MIN, NaiveDate::MIN), NaiveDate::MIN, NaiveDate::MIN);
+    assert_eq!(p.instantes().start, NaiveDate::MIN.and_hms_opt(6, 0, 0).unwrap().and_utc());
+
+    assert_eq!(Periodo::ultimos_dias(u32::MAX, &ahora), Err(FueraDeRango));
+    let primero = DateTime::<Utc>::MIN_UTC + horas(6);
+    periodo(Periodo::ultimos_dias(1, &primero), NaiveDate::MIN, NaiveDate::MIN);
+    assert_eq!(Periodo::ultimos_dias(2, &primero), Err(FueraDeRango));
+    let antes = fin - TimeDelta::nanoseconds(1);
+    let p = periodo(Periodo::ultimos_dias(1, &antes), penultimo, penultimo);
+    assert_eq!(p.instantes().end, fin);
+    assert_eq!(Periodo::ultimos_dias(1, &fin), Err(FueraDeRango));
+    assert_eq!(Periodo::ultimos_dias(1, &DateTime::<Utc>::MAX_UTC), Err(FueraDeRango));
+
+    // Cada error es un error estándar con su mensaje en español.
+    let texto = |e: &dyn std::error::Error| e.to_string().to_lowercase();
+    let mensajes = [texto(&Invertido), texto(&SinDias), texto(&FueraDeRango)];
+    let pistas: [&[&str]; 3] = [
+        &["antes", "anterior", "invertid", "termina"],
+        &["día", "dia"],
+        &["rango", "representa"],
+    ];
+    for (m, p) in mensajes.iter().zip(pistas) {
+        assert!(p.iter().any(|x| m.contains(x)), "el mensaje {m:?} no nombra su problema (ninguna de {p:?})");
+    }
+    assert!(mensajes[0] != mensajes[1] && mensajes[0] != mensajes[2] && mensajes[1] != mensajes[2], "{mensajes:?}");
+}
+RUST
+
+correr() { CARGO_TARGET_DIR="$root/target/verify" cargo test --offline --manifest-path "$tmp/Cargo.toml" --test criterios "$@" >"$tmp/salida" 2>&1; }
+if ! correr --no-run; then
+  grep -E -A6 '^(error|warning: build failed)' "$tmp/salida" | head -n 30
+  grep -qE 'linker .*not found|linking with .* failed|No space left|Permission denied|could not execute process|toolchain .* is not installed|failed to download|no matching package|attempting to make an HTTP request' "$tmp/salida" \
+    && infra "falló el entorno al compilar"
+  grep -qE 'error\[E[0-9]+\]|could not compile `(dominio|verifica-en005)`' "$tmp/salida" \
+    && fallo "no compila contra el contrato de dominio::fechas"
+  tail -n 15 "$tmp/salida"; infra "cargo no llegó a compilar"
+fi
+correr; estado=$?
+grep -E '^(test |running |test result)|panicked at|^  (left|right)|^assertion' "$tmp/salida"
+faltan=()
+for n in ac_01_el_dia_cambia_a_la_medianoche_de_costa_rica ac_02_cuenta_el_instante_y_no_la_zona_en_que_llega \
+  ac_03_una_hora_sin_zona_es_hora_de_costa_rica ac_04_un_periodo_incluye_dias_completos \
+  ac_05_los_ultimos_dias_terminan_hoy_en_costa_rica ac_06_un_periodo_imposible_se_rechaza_y_dice_por_que; do
+  grep -qE "^test $n \.\.\. (ok|FAILED)$" "$tmp/salida" || faltan+=("$n")
+done
+(( estado == 0 )) || fallo "hay comprobaciones que no se cumplen"
+(( ${#faltan[@]} == 0 )) || fallo "no corrieron estas pruebas: ${faltan[*]}"
+grep -q '^test result: ok\. 6 passed; 0 failed; 0 ignored' "$tmp/salida" || fallo "no pasaron exactamente las 6 pruebas"
+echo "OK: AC-01 a AC-06 (6 pruebas)"
