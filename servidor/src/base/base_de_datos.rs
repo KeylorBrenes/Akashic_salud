@@ -765,6 +765,8 @@ pub(crate) mod tests {
             let ajustes = Config {
                 cases: 32,
                 failure_persistence: None,
+                // Si las esperas vencen, cada intento de reducir el caso cuesta su límite entero.
+                max_shrink_time: 5_000,
                 ..Config::default()
             };
             let secuencias = proptest::collection::vec(paso.boxed(), 1..16);
