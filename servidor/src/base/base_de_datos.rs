@@ -112,6 +112,7 @@ async fn revisar(opciones: PgConnectOptions, limite: Duration) -> Result<(), Err
 #[cfg(test)]
 pub(crate) mod tests {
     use std::collections::VecDeque;
+    use std::sync::mpsc::{self, RecvTimeoutError};
 
     use proptest::prelude::{Just, Strategy, prop_oneof};
     use proptest::test_runner::{Config, TestRunner};
@@ -120,6 +121,7 @@ pub(crate) mod tests {
     use tokio::net::{TcpListener, TcpStream};
     use tokio::runtime::{Builder, Handle};
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+    use tokio::sync::oneshot;
     use tokio::task::{JoinHandle, JoinSet, yield_now};
 
     use sqlx::postgres::PgSslMode;
@@ -129,6 +131,24 @@ pub(crate) mod tests {
 
     // Holgado: en estas pruebas la base contesta, y el plazo no debe decidir nada.
     const PLAZO: Duration = Duration::from_secs(30);
+
+    // Una espera que, si algo va mal, hace fallar la prueba en vez de colgarla. El límite es de
+    // tiempo real y lo cuenta un hilo aparte: con el reloj de Tokio en pausa, un plazo suyo se
+    // cumpliría de un salto mientras se espera a la red.
+    async fn con_limite<T>(espera: impl Future<Output = T>) -> T {
+        let (avisar, vencido) = oneshot::channel();
+        // Al soltar `_terminada`, el hilo acaba sin avisar.
+        let (_terminada, fin) = mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            if fin.recv_timeout(Duration::from_secs(5)) == Err(RecvTimeoutError::Timeout) {
+                avisar.send(()).ok();
+            }
+        });
+        tokio::select! {
+            resultado = espera => resultado,
+            Ok(()) = vencido => panic!("la espera no terminó"),
+        }
+    }
 
     /// Un servidor TCP local que entrega cada conexión a la prueba. Mientras la prueba no la saque
     /// del canal, está muda: aceptada y sin un solo byte de respuesta.
@@ -174,12 +194,15 @@ pub(crate) mod tests {
     ) -> Result<(), ErrorBase> {
         let comprobacion = base.comprobar();
         tokio::pin!(comprobacion);
-        loop {
-            tokio::select! {
-                resultado = &mut comprobacion => return resultado,
-                Some(conexion) = entrantes.recv() => pasar(conexion, destino),
+        con_limite(async {
+            loop {
+                tokio::select! {
+                    resultado = &mut comprobacion => return resultado,
+                    Some(conexion) = entrantes.recv() => pasar(conexion, destino),
+                }
             }
-        }
+        })
+        .await
     }
 
     // Una llamada que debe vencer: cuánto tardó desde que se hizo.
@@ -205,7 +228,7 @@ pub(crate) mod tests {
 
     // El reloj en pausa avanza por milisegundos enteros.
     async fn tardo(llamada: JoinHandle<Duration>, esperado: Duration) {
-        let tardo = llamada.await.unwrap();
+        let tardo = con_limite(llamada).await.unwrap();
         assert!(
             tardo >= esperado && tardo <= esperado + Duration::from_millis(1),
             "{tardo:?}"
@@ -391,7 +414,7 @@ pub(crate) mod tests {
         });
 
         la_del_turno_a_medio_plazo(a_la_vez(&base, 6), PLAZO).await;
-        servidor.await.unwrap();
+        con_limite(servidor).await.unwrap();
     }
 
     #[sqlx::test(migrations = false)]
@@ -452,16 +475,16 @@ pub(crate) mod tests {
         let (opciones, mut entrantes) = intermediario(&destino).await;
         let base = Arc::new(BaseDeDatos::nueva(opciones, PLAZO));
         let mut llamadas = a_la_vez(&base, 6);
-        let conexion = entrantes.recv().await.unwrap();
-        let _abiertas = enmudecer_en_la_puesta_al_dia(conexion, &destino).await;
+        let conexion = con_limite(entrantes.recv()).await.unwrap();
+        let _abiertas = con_limite(enmudecer_en_la_puesta_al_dia(conexion, &destino)).await;
         // Hasta aquí el reloj es el de verdad: por eso las cotas tienen holgura.
         tokio::time::pause();
         let holgura = Duration::from_secs(1);
 
-        let primera = llamadas.remove(0).await.unwrap();
+        let primera = con_limite(llamadas.remove(0)).await.unwrap();
         assert!(primera >= PLAZO / 2 && primera < PLAZO, "{primera:?}");
         for llamada in llamadas {
-            let tardo = llamada.await.unwrap();
+            let tardo = con_limite(llamada).await.unwrap();
             assert!(tardo >= PLAZO && tardo < PLAZO + holgura, "{tardo:?}");
         }
     }
@@ -472,9 +495,9 @@ pub(crate) mod tests {
         let (opciones, mut entrantes) = oyente().await;
         let opciones = opciones.ssl_mode(PgSslMode::Disable);
         let revision = tokio::spawn(revisar(opciones, Duration::from_micros(750)));
-        let mut conexion = entrantes.recv().await.unwrap();
+        let mut conexion = con_limite(entrantes.recv()).await.unwrap();
         let mut saludo = [0; 1024];
-        let leidos = conexion.read(&mut saludo).await.unwrap();
+        let leidos = con_limite(conexion.read(&mut saludo)).await.unwrap();
         let saludo = String::from_utf8_lossy(&saludo[..leidos]);
         assert!(saludo.contains("statement_timeout=1"), "{saludo:?}");
         revision.abort();
@@ -490,7 +513,7 @@ pub(crate) mod tests {
         tokio::time::pause();
         let primera = tokio::spawn(vencer(Arc::clone(&base), false));
         // Nunca contesta y sigue abierta; las conexiones siguientes sí llegan a la base.
-        let _muda = entrantes.recv().await.unwrap();
+        let _muda = con_limite(entrantes.recv()).await.unwrap();
         let segunda = comprobar_pasando(&base, &mut entrantes, &destino);
         let soltar_el_turno = async {
             // El reloj en pausa salta solo hasta el fin de la primera.
@@ -514,7 +537,7 @@ pub(crate) mod tests {
         let base = Arc::new(BaseDeDatos::nueva(opciones, PLAZO));
         tokio::time::pause();
         let primera = tokio::spawn(vencer(Arc::clone(&base), false));
-        let _muda = entrantes.recv().await.unwrap();
+        let _muda = con_limite(entrantes.recv()).await.unwrap();
         let resto = a_la_vez(&base, 4);
         yield_now().await;
         primera.abort();
@@ -538,7 +561,7 @@ pub(crate) mod tests {
         // Dos comprobaciones atascadas seguidas, y detrás una llamada a la que casi no le quedará
         // plazo cuando le toque el turno.
         let atascadas = a_la_vez(&base, 2);
-        let _primera_muda = entrantes.recv().await.unwrap();
+        let _primera_muda = con_limite(entrantes.recv()).await.unwrap();
         tokio::time::advance(segundo).await;
         let casi_vencida = tokio::spawn(vencer(Arc::clone(&base), false));
         yield_now().await;
@@ -547,17 +570,17 @@ pub(crate) mod tests {
             let base = Arc::clone(&base);
             async move { base.comprobar().await }
         });
-        let _segunda_muda = entrantes.recv().await.unwrap();
+        let _segunda_muda = con_limite(entrantes.recv()).await.unwrap();
         // La base ya está sana, pero tarda más que lo que le queda a quien tomó el turno.
-        let lenta = entrantes.recv().await.unwrap();
+        let lenta = con_limite(entrantes.recv()).await.unwrap();
         for llamada in atascadas {
-            llamada.await.unwrap();
+            con_limite(llamada).await.unwrap();
         }
         tardo(casi_vencida, PLAZO).await;
         tokio::time::resume();
         pasar(lenta, &destino);
 
-        detras.await.unwrap().unwrap();
+        con_limite(detras).await.unwrap().unwrap();
         assert!(entrantes.try_recv().is_err());
     }
 
@@ -583,7 +606,7 @@ pub(crate) mod tests {
             let base = Arc::clone(&base);
             llamadas.spawn(async move { base.comprobar().await });
         }
-        for resultado in llamadas.join_all().await {
+        for resultado in con_limite(llamadas.join_all()).await {
             resultado.unwrap();
         }
 
@@ -648,13 +671,6 @@ pub(crate) mod tests {
         Cae,
         Vuelve,
         Termina,
-    }
-
-    // Una espera que, si algo va mal, hace fallar la prueba en vez de colgarla.
-    async fn con_limite<T>(espera: impl Future<Output = T>) -> T {
-        tokio::time::timeout(Duration::from_secs(5), espera)
-            .await
-            .expect("la espera no terminó")
     }
 
     // Recorre los pasos con las comprobaciones retenidas en un intermediario. Devuelve lo que
