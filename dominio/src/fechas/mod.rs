@@ -12,7 +12,8 @@ const COSTA_RICA: FixedOffset = match FixedOffset::west_opt(6 * 3600) {
     None => panic!("diferencia horaria fuera de rango"),
 };
 
-/// Fecha y hora de Costa Rica (UTC−6, sin zona) de un instante, venga con la diferencia horaria que venga.
+/// Fecha y hora de Costa Rica (UTC−6, sin zona) de un instante, venga con la diferencia horaria
+/// que venga.
 /// Si no se puede representar, se queda en `NaiveDateTime::MIN`.
 pub fn hora_local<Z: TimeZone>(instante: &DateTime<Z>) -> NaiveDateTime {
     // `checked_add_offset` conserva los segundos intercalares; restar un `TimeDelta` no.
