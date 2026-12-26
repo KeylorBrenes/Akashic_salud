@@ -58,7 +58,11 @@ impl BaseDeDatos {
                 return Ok(());
             }
             let inicio = Instant::now();
-            self.revisar().await?;
+            // Medio plazo: a quien espera detrás de un intento atascado le queda la otra mitad.
+            let limite = self.plazo / 2;
+            tokio::time::timeout(limite, self.revisar(limite))
+                .await
+                .map_err(|_| ErrorBase::Plazo(limite))??;
             *ultima_lista = Some(inicio);
             Ok(())
         };
@@ -68,13 +72,13 @@ impl BaseDeDatos {
     }
 
     // Una conexión propia, nunca del pool: si la red se cuelga y se abandona, el pool no se agota.
-    async fn revisar(&self) -> Result<(), ErrorBase> {
+    async fn revisar(&self, limite: Duration) -> Result<(), ErrorBase> {
         // El servidor suelta también la sesión abandonada. Para PostgreSQL, 0 es "sin límite".
-        let limite = self.plazo.as_millis().max(1);
+        let limite_ms = limite.as_millis().max(1);
         let mut conexion = self
             .opciones
             .clone()
-            .options([("statement_timeout", limite)])
+            .options([("statement_timeout", limite_ms)])
             .connect()
             .await?;
         // `run_direct` y no `run`: con `run`, el futuro no se puede enviar entre hilos y la ruta
@@ -193,14 +197,24 @@ pub(crate) mod tests {
     }
 
     // El reloj en pausa avanza por milisegundos enteros.
+    async fn tardo(llamada: JoinHandle<Duration>, esperado: Duration) {
+        let tardo = llamada.await.unwrap();
+        assert!(
+            tardo >= esperado && tardo <= esperado + Duration::from_millis(1),
+            "{tardo:?}"
+        );
+    }
+
     async fn todas_en_su_plazo(llamadas: Vec<JoinHandle<Duration>>, plazo: Duration) {
         for llamada in llamadas {
-            let tardo = llamada.await.unwrap();
-            assert!(
-                tardo >= plazo && tardo <= plazo + Duration::from_millis(1),
-                "{tardo:?}"
-            );
+            tardo(llamada, plazo).await;
         }
+    }
+
+    // La primera tiene el turno y lo suelta a medio plazo; el resto agota el suyo.
+    async fn la_del_turno_a_medio_plazo(mut llamadas: Vec<JoinHandle<Duration>>, plazo: Duration) {
+        tardo(llamadas.remove(0), plazo / 2).await;
+        todas_en_su_plazo(llamadas, plazo).await;
     }
 
     // Ejecuta una orden desde la base de administración, fuera de la base de la prueba.
@@ -339,11 +353,11 @@ pub(crate) mod tests {
         tokio::time::advance(PLAZO / 2).await;
         let tardia = a_la_vez(&base, 2);
 
-        todas_en_su_plazo(primeras, PLAZO).await;
+        la_del_turno_a_medio_plazo(primeras, PLAZO).await;
         todas_en_su_plazo(tardia, PLAZO).await;
     }
 
-    // Contesta el saludo de PostgreSQL a mitad del plazo y después enmudece.
+    // Contesta el saludo de PostgreSQL a un cuarto del plazo y después enmudece.
     #[tokio::test(start_paused = true)]
     async fn enmudecer_tras_el_saludo_no_reinicia_el_plazo() {
         let (opciones, mut entrantes) = oyente().await;
@@ -353,8 +367,12 @@ pub(crate) mod tests {
         ));
         let servidor = tokio::spawn(async move {
             let mut conexion = entrantes.recv().await.unwrap();
-            assert!(conexion.read(&mut [0; 1024]).await.unwrap() > 0);
-            tokio::time::advance(PLAZO / 2).await;
+            let mut saludo = [0; 1024];
+            let leidos = conexion.read(&mut saludo).await.unwrap();
+            // El servidor recibe como límite el del intento: medio plazo.
+            let saludo = String::from_utf8_lossy(&saludo[..leidos]);
+            assert!(saludo.contains("statement_timeout=15000"), "{saludo:?}");
+            tokio::time::advance(PLAZO / 4).await;
             // AuthenticationOk y ReadyForQuery.
             conexion
                 .write_all(b"R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I")
@@ -365,7 +383,7 @@ pub(crate) mod tests {
             (conexion, entrantes)
         });
 
-        todas_en_su_plazo(a_la_vez(&base, 6), PLAZO).await;
+        la_del_turno_a_medio_plazo(a_la_vez(&base, 6), PLAZO).await;
         servidor.await.unwrap();
     }
 
@@ -384,7 +402,32 @@ pub(crate) mod tests {
         let llamadas = (0..6)
             .map(|_| tokio::spawn(vencer(Arc::clone(&base), false)))
             .collect();
-        todas_en_su_plazo(llamadas, PLAZO).await;
+        la_del_turno_a_medio_plazo(llamadas, PLAZO).await;
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn una_conexion_muerta_no_deja_sin_tiempo_a_quien_pregunta_despues(
+        _: PgPoolOptions,
+        destino: PgConnectOptions,
+    ) {
+        let (opciones, mut entrantes) = intermediario(&destino).await;
+        let base = Arc::new(BaseDeDatos::nueva(opciones, PLAZO));
+        tokio::time::pause();
+        let primera = tokio::spawn(vencer(Arc::clone(&base), false));
+        // Nunca contesta y sigue abierta; las conexiones siguientes sí llegan a la base.
+        let _muda = entrantes.recv().await.unwrap();
+        let segunda = comprobar_pasando(&base, &mut entrantes, &destino);
+        let soltar_el_turno = async {
+            // El reloj en pausa salta solo hasta el fin de la primera.
+            tardo(primera, PLAZO / 2).await;
+            // Con la base de verdad no se puede usar el reloj en pausa: saltaría sus esperas.
+            tokio::time::resume();
+        };
+
+        // `biased`: la segunda entra en la cola antes de que la primera suelte el turno.
+        let (resultado, ()) = tokio::join!(biased; segunda, soltar_el_turno);
+
+        resultado.unwrap();
     }
 
     #[sqlx::test(migrations = false)]
@@ -400,7 +443,7 @@ pub(crate) mod tests {
         let resto = a_la_vez(&base, 4);
         yield_now().await;
         primera.abort();
-        todas_en_su_plazo(resto, PLAZO).await;
+        la_del_turno_a_medio_plazo(resto, PLAZO).await;
 
         tokio::time::resume();
         comprobar_pasando(&base, &mut entrantes, &destino)
