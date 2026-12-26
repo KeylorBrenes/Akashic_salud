@@ -11,8 +11,9 @@
 
 ## Qué hace el comando de AC-07
 - Arma en una carpeta temporal un paquete que depende solo de `chrono` y corre `cargo clippy --offline -- -D warnings` en `target/verify`, con `CLIPPY_CONF_DIR` en `dominio`, `fuentes` y `servidor`: cada sección con la configuración que la rige.
-- Control: el mismo paquete sin `date_naive()` tiene que pasar. Con la llamada, clippy tiene que rechazarla por método prohibido y nombrar `dominio::fechas::dia`.
-- Salida `1` con `FALLO:`: alguna sección acepta la llamada, el aviso no nombra el módulo o la configuración de clippy está rota. `127` con `INFRAESTRUCTURA:`: falta cargo o clippy, no hay red, o clippy falla por una causa ajena (incluido el control).
+- Con cada configuración llama por separado a `date_naive()`, `naive_utc()` y `naive_local()` (D-08): 9 llamadas, más un control por sección.
+- Control: el mismo paquete sin la llamada tiene que pasar. Con cada llamada, clippy tiene que rechazarla por método prohibido y nombrar `dominio::fechas::dia`.
+- Salida `1` con `FALLO:`: se acepta alguna llamada (una línea por método, con las secciones que lo aceptan), un aviso no nombra el módulo o la configuración de clippy está rota. `127` con `INFRAESTRUCTURA:`: falta cargo o clippy, no hay red, o clippy falla por una causa ajena (incluido el control).
 
 ## Casos independientes integrados (17 de `merged.json`, en su orden)
 | # | Criterio | Caso | Prueba |
@@ -116,6 +117,54 @@ OK   [verify] specs/EN-005/EN-005-AC-07.verify (code 0)
 AES verify (green): OK
 ```
 
+## Cambio: AC-07 cubre todo camino que quita la zona (D-08)
+**Causa.** El verificador mostró que `t.naive_utc().date()` y `t.naive_local().date()` pasaban el comando, que solo probaba `date_naive()`.
+
+**Cambio.** Solo en `EN-005-AC-07.verify`: cada sección prueba los tres métodos por separado. `EN-005.verify` no cambia. Las salidas de AC-07 de las secciones anteriores son las de la versión que solo probaba `date_naive()`; las vigentes son estas.
+
+RED sobre `dev`, sin la implementación: `bash ci/run-verify.sh red . specs/EN-005/EN-005-AC-07.verify`
+
+```
+── specs/EN-005/EN-005-AC-07.verify (red)
+   │ FALLO: clippy acepta date_naive() con la configuración de: dominio fuentes servidor
+   │ FALLO: clippy acepta naive_utc() con la configuración de: dominio fuentes servidor
+   │ FALLO: clippy acepta naive_local() con la configuración de: dominio fuentes servidor
+OK   [verify] specs/EN-005/EN-005-AC-07.verify (code 1)
+AES verify (red): OK
+```
+
+Contra la implementación de `task/EN-005/TASK-001` en `1f79321`, que solo prohíbe `date_naive` (copia temporal, ya borrada): `bash ci/run-verify.sh green . specs/EN-005/EN-005-AC-07.verify`, salida 1.
+
+```
+── specs/EN-005/EN-005-AC-07.verify (green)
+   │ rechazado date_naive() en dominio
+   │ rechazado date_naive() en fuentes
+   │ rechazado date_naive() en servidor
+   │ FALLO: clippy acepta naive_utc() con la configuración de: dominio fuentes servidor
+   │ FALLO: clippy acepta naive_local() con la configuración de: dominio fuentes servidor
+FAIL [verify] specs/EN-005/EN-005-AC-07.verify had to pass and exited with code 1.
+```
+
+En otra copia igual, con los tres métodos en los dos `clippy.toml` y `CARGO_TERM_COLOR=always` (ya borrada), salida 0:
+
+```
+── specs/EN-005/EN-005-AC-07.verify (green)
+   │ rechazado date_naive() en dominio
+   │ rechazado naive_utc() en dominio
+   │ rechazado naive_local() en dominio
+   │ rechazado date_naive() en fuentes
+   │ rechazado naive_utc() en fuentes
+   │ rechazado naive_local() en fuentes
+   │ rechazado date_naive() en servidor
+   │ rechazado naive_utc() en servidor
+   │ rechazado naive_local() en servidor
+   │ OK: AC-07
+OK   [verify] specs/EN-005/EN-005-AC-07.verify (code 0)
+AES verify (green): OK
+```
+
+Con la caché caliente tarda menos de 1 s.
+
 ## Comprobación del propio programa de pruebas
 Contra un sustituto desechable de `dominio::fechas`, escrito solo desde el contrato, en una copia fuera del repositorio (ya borrada):
 - Con el sustituto: `test result: ok. 6 passed; 0 failed`, `OK: AC-01 a AC-06 (6 pruebas)`, salida 0 en 1,2 s con la caché caliente.
@@ -123,7 +172,7 @@ Contra un sustituto desechable de `dominio::fechas`, escrito solo desde el contr
 - Sin dependencias en caché y sin red: `INFRAESTRUCTURA: cargo no pudo traer las dependencias (¿sin red?)`, salida 127.
 - Sin cargo: `INFRAESTRUCTURA: no está cargo`, salida 127.
 
-AC-07, sobre una copia del repositorio fuera de él (ya borrada), cambiando sus dos `clippy.toml`:
+AC-07 en su primera versión (solo `date_naive()`), sobre una copia del repositorio fuera de él (ya borrada), cambiando sus dos `clippy.toml`:
 - Con la regla en los dos: rechazada en las tres secciones, `OK: AC-07`, salida 0.
 - Con la regla solo en `dominio`, o con la ruta mal escrita en el de la raíz: `FALLO`, `fuentes` y `servidor` aceptan la llamada.
 - Con un aviso que no nombra el módulo, o con el `clippy.toml` de la raíz roto: `FALLO`.

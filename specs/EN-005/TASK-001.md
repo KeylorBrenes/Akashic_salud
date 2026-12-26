@@ -37,14 +37,14 @@ AC-01 a AC-07 (última tarea: corre el ítem entero).
 | `dominio/src/lib.rs` | no | Una línea: `pub mod fechas;` |
 | `Cargo.toml` (raíz) | no | `chrono = { version = "0.4", default-features = false, features = ["std"] }`, fuera del comentario "Sin usar todavía". `chrono-tz` y `csv` no se tocan: EN-006 está en curso |
 | `dominio/Cargo.toml` | no | `chrono` y `thiserror`; `proptest` en `dev-dependencies`, todo con `workspace = true` |
-| `clippy.toml` y `dominio/clippy.toml` | no | `disallowed-methods` para `chrono::DateTime::date_naive`, con `allow-invalid = true` y una razón que manda a `dominio::fechas::dia`. En `clippy.toml` la lista es nueva; en `dominio/clippy.toml` se suma a la que hay |
+| `clippy.toml` y `dominio/clippy.toml` | no | `disallowed-methods` para `date_naive`, `naive_utc` y `naive_local` de `chrono::DateTime`, cada uno con `allow-invalid = true` y una razón que manda a `dominio::fechas::dia`. En `clippy.toml` la lista es nueva; en `dominio/clippy.toml` se suma a la que hay |
 
 ### Patrón
 **Ninguno.** Funciones puras y un tipo con sus reglas en el constructor. Un `Periodo` que existe es válido: por eso sus campos son privados y `instantes` no devuelve error.
 
 ### Cómo se calcula
 - La diferencia es una constante: `FixedOffset::west_opt(6 * 3600)`, resuelta en compilación.
-- `hora_local`: parte de `instante.naive_utc()` y resta seis horas con `checked_sub_signed`. Si no cabe, `NaiveDateTime::MIN`. No se usa `naive_local`, que entra en pánico en los extremos.
+- `hora_local`: parte de `instante.naive_utc()` y resta seis horas con `checked_add_offset`, que conserva los segundos intercalares. Es el único lugar de producción que usa `naive_utc`: lleva `#[expect(clippy::disallowed_methods, reason = "…")]` en la función, y ninguna otra cosa se exceptúa. Las pruebas usan lo permitido. Si no cabe, `NaiveDateTime::MIN`. No se usa `naive_local`, que entra en pánico en los extremos.
 - `dia`: la fecha de `hora_local`. Es la única función que la calcula.
 - `desde_hora_local`: `None` si el instante no cabe. Ojo con las funciones de `chrono` que entran en pánico en los extremos: se usan las que devuelven `Option`.
 - `Periodo::entre`: primero comprueba el orden (`Invertido`); después, que las dos medianoches se puedan representar (`FueraDeRango`).
