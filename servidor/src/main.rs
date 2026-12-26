@@ -88,8 +88,8 @@ async fn servir(configuracion: Configuracion) -> std::io::Result<()> {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    // Se lee antes de iniciar los registros: el cliente de PostgreSQL avisa de los parámetros
-    // de la URL que no conoce escribiendo su valor, que puede ser la clave.
+    // Se lee antes de iniciar los registros: así nada de una configuración inválida, que puede
+    // llevar la clave, llega a ellos.
     let configuracion = match Configuracion::desde(variable) {
         Ok(configuracion) => configuracion,
         Err(error) => {
