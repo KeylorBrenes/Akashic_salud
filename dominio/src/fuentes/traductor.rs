@@ -58,7 +58,7 @@ pub enum ErrorTraduccion {
     Ambiguo,
     #[error("{0}")]
     Ilegible(Ilegible),
-    #[error("el traductor entregó una señal que no declaró: {0:?}")]
+    #[error("el traductor entregó una señal que no declaró: {0}")]
     SenalNoDeclarada(Senal),
     #[error("ninguna fila del archivo sirve (descartadas: {})", .0.len())]
     SinDatosValidos(Vec<Descarte>),
@@ -204,6 +204,23 @@ mod tests {
             Err(ErrorTraduccion::SinDatosValidos(vec![descarte()]))
         );
         assert!(leer(doble(Ok(Traduccion::default()))).is_ok());
+    }
+
+    #[test]
+    fn la_senal_no_declarada_se_nombra_en_espanol() {
+        let casos = [
+            (Senal::Pulso, "pulso"),
+            (Senal::Oxigeno, "oxígeno"),
+            (Senal::Pasos, "pasos"),
+            (Senal::Sueno, "sueño"),
+            (Senal::Actividad, "actividad"),
+        ];
+        for (senal, nombre) in casos {
+            assert_eq!(
+                ErrorTraduccion::SenalNoDeclarada(senal).to_string(),
+                format!("el traductor entregó una señal que no declaró: {nombre}")
+            );
+        }
     }
 
     #[test]

@@ -12,6 +12,19 @@ pub enum Senal {
     Actividad,
 }
 
+/// El nombre que se lee en un texto.
+impl std::fmt::Display for Senal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Pulso => "pulso",
+            Self::Oxigeno => "oxígeno",
+            Self::Pasos => "pasos",
+            Self::Sueno => "sueño",
+            Self::Actividad => "actividad",
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum DatoInvalido {
     #[error("el valor no es posible")]
