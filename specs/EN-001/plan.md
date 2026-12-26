@@ -21,7 +21,7 @@
 | Petición | Respuesta |
 |---|---|
 | `GET /api/health` | 200 `application/json` `{"status":"ok","version":"<semver>"}`. No toca la base |
-| `GET /api/ready` | 200 `application/json` `{"status":"ready"}` si la base responde y tiene las migraciones aplicadas. Si no, 503 Problem Details: `type` `https://akashic.local/problems/database-unavailable`, `title` `Base de datos no disponible`, `status` 503, `detail` `El servicio no puede usar su base de datos.`. Responde en 5 s o menos |
+| `GET /api/ready` | 200 `application/json` `{"status":"ready"}` si, **en ese momento**, la base responde y tiene las migraciones aplicadas; si le faltan (base nueva o recreada vacía), las aplica antes de contestar. Si no puede, 503 Problem Details: `type` `https://akashic.local/problems/database-unavailable`, `title` `Base de datos no disponible`, `status` 503, `detail` `El servicio no puede usar su base de datos.`. Responde en 5 s o menos |
 | `GET /api/openapi.json` | 200 `application/json`, OpenAPI 3.x (`openapi` cumple `^3\.\d+\.\d+$`), con `paths["/api/health"].get` y `paths["/api/ready"].get` |
 | Ruta inexistente, también con barra final (`/api/health/`) y bajo `/v1/` | 404 Problem Details: `type` `about:blank`, `title` `No encontrado`, `status` 404, `detail` `La ruta no existe.` |
 | Método no admitido en una ruta que existe (`POST /api/health`) | 405 Problem Details: `type` `about:blank`, `title` `Método no permitido`, `status` 405, `detail` `La ruta no admite este método.`; cabecera `Allow` que incluye `GET` |
@@ -63,13 +63,13 @@ Workspace con los tres paquetes, el arranque del servidor, la conexión con Post
 - **Señales:** `code`, `state` (listo, no listo, recuperado) y `validation` (configuración). Riesgo alto por `state`.
 - **Invariantes:**
   1. "Vivo" no depende de la base, en ningún estado.
-  2. "Listo" describe la base en el momento de la pregunta: ninguna respuesta anterior lo cambia. Modelo de referencia: un booleano, "la base acepta conexiones ahora".
+  2. "Listo" describe la base en el momento de la pregunta: ninguna respuesta anterior lo cambia. Modelo de referencia: un booleano, "la base acepta conexiones y escrituras ahora".
   3. Una configuración se acepta exactamente cuando la dirección es un `SocketAddr` y la URL la acepta el cliente de PostgreSQL. Oráculo: esos dos analizadores.
   4. Ningún mensaje contiene el valor de la configuración.
 - **Dominio generado:** textos arbitrarios para `SALUD_BIND` y `DATABASE_URL`; direcciones válidas arbitrarias; secuencias de caída y vuelta de la base.
-- **Contraejemplo mínimo:** guardar "listo" tras el primer éxito pasa AC-02 y AC-03, y falla AC-04.
+- **Contraejemplo mínimo:** guardar "listo" tras el primer éxito pasa AC-02 y AC-03, y falla AC-04. Guardar "migraciones aplicadas" pasa además la caída y vuelta, y falla si la base se recrea vacía (pasada de reto).
 - **Frontera de datos (P3):** no aplica. EN-001 no analiza archivos ni cuerpos de petición.
-- **Pasadas independientes:** en el plan de pruebas de QA.
+- **Pasadas independientes:** en [cases.md](cases.md), 28 casos sin disputas. QA decide cuáles van a aceptación; la nota de TASK-001 cubre los técnicos.
 
 ## Por consolidar al cierre
 - Catálogo de diseño: vivo y listo, forma de los errores, cómo suma sus rutas un carril, acceso a la base, pruebas con base real.
