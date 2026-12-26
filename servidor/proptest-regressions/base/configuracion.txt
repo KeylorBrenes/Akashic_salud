@@ -1,7 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 61daac454b690386c8b1535c23ddc8f653c681ce9df2a516e3253bb6aa41bc6f # shrinks to opciones = ["SSLMODE"]

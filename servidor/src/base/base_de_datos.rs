@@ -154,8 +154,8 @@ pub(crate) mod tests {
         });
     }
 
-    // Comprueba dejando pasar a la base todo lo que llegue al intermediario mientras tanto: también
-    // la conexión rezagada de quien ya venció.
+    // Comprueba con el intermediario abierto: deja pasar a la base cada conexión que llegue antes
+    // de la respuesta, incluida la rezagada de quien ya venció.
     async fn comprobar_pasando(
         base: &BaseDeDatos,
         entrantes: &mut UnboundedReceiver<TcpStream>,
@@ -335,7 +335,8 @@ pub(crate) mod tests {
         let base = Arc::new(BaseDeDatos::nueva(opciones, PLAZO));
 
         let primeras = a_la_vez(&base, 20);
-        tokio::time::sleep(PLAZO / 2).await;
+        yield_now().await;
+        tokio::time::advance(PLAZO / 2).await;
         let tardia = a_la_vez(&base, 2);
 
         todas_en_su_plazo(primeras, PLAZO).await;
@@ -353,7 +354,7 @@ pub(crate) mod tests {
         let servidor = tokio::spawn(async move {
             let mut conexion = entrantes.recv().await.unwrap();
             assert!(conexion.read(&mut [0; 1024]).await.unwrap() > 0);
-            tokio::time::sleep(PLAZO / 2).await;
+            tokio::time::advance(PLAZO / 2).await;
             // AuthenticationOk y ReadyForQuery.
             conexion
                 .write_all(b"R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I")
