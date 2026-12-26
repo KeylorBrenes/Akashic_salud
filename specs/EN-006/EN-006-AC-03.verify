@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# EN-006 AC-03: lo que falta queda ausente; señal no declarada.
+set -euo pipefail
+cargo metadata --no-deps --format-version 1 | node -e '
+const m = JSON.parse(require("fs").readFileSync(0, "utf8")), path = require("path");
+const ok = m.packages.some((p) => p.name === "fuentes" && p.targets.some((t) => t.name === "reloj_inventado"
+  && t.kind.includes("test") && path.resolve(t.src_path) === path.join(m.workspace_root, "tests/acceptance/fuentes/reloj_inventado.rs")));
+if (!ok) { console.error("El [[test]] reloj_inventado de fuentes no apunta a la prueba de aceptación."); process.exit(1); }'
+salida=$(cargo test -p fuentes --locked --test reloj_inventado ac_03_ 2>&1) || { echo "$salida"; exit 1; }
+echo "$salida"
+grep -q 'test result: ok\. [1-9]' <<<"$salida" || { echo "No corrió ninguna prueba ac_03_."; exit 1; }
