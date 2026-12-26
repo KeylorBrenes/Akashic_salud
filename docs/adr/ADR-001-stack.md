@@ -1,6 +1,6 @@
 # ADR-001: Stack y arquitectura de Akashic Salud
 
-- **Estado:** Propuesto (se acepta al aprobar el PR de la incepción)
+- **Estado:** Aceptado (dueño, con el PR de la incepción; probado por EN-001)
 - **Fecha:** 2026-12-25
 - **Responsable:** orquestador
 - **Aprobador:** dueño del producto

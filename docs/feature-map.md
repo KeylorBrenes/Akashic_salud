@@ -4,7 +4,7 @@ Lo que el usuario puede hacer en el producto, **con sus palabras** (AES 03 §6).
 
 | Funcionalidad (palabras del usuario) | Dónde (ruta, comando) | Entregada por | Regresión (etiquetas o comprobaciones) | Notas |
 |---|---|---|---|---|
-| Saber si Salud está disponible | | EN-001, US-105 | | |
+| Saber si Salud está disponible | `GET /api/health` (vivo) y `GET /api/ready` (listo) | EN-001, US-105 | `@EN-001` | US-105 falta |
 | Anotar mi presión | | US-001 | | |
 | Ver mi presión de un período, con promedio, mínimo y máximo | | US-002, US-003 | | |
 | Ver mi presión en una gráfica | | US-004 | | |

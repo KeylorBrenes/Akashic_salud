@@ -3,7 +3,7 @@
 Fuente única del backlog (AES 02 §11). Las vistas (tablero HTML) se generan desde aquí, en un solo sentido. Los cambios pasan por pull request.
 
 **Visión:** que el dueño vea en un solo lugar cómo está, cómo viene cambiando y qué parece influir en su salud, con lo que mide su reloj y lo que él registra, sin revisar si los datos llegaron y con cifras que siempre calcula Salud, nunca la IA.
-**Stack:** Rust (workspace de Cargo) · API Axum + Tokio + SQLx + utoipa · PostgreSQL propio · Docker Compose, al final (EN-015). Solo backend: las pantallas viven en el repositorio de la aplicación (ADR-001, propuesto).
+**Stack:** Rust (workspace de Cargo) · API Axum + Tokio + SQLx + utoipa · PostgreSQL propio · Docker Compose, al final (EN-015). Solo backend: las pantallas viven en el repositorio de la aplicación (ADR-001).
 
 Las historias y los enablers EN-001 a EN-012 conservan el ID y el texto del brief del dueño. US-094 y US-095 se retiraron allí y no se reutilizan. La incepción añadió cinco ítems: EN-013, EN-014, EN-015, SP-001 y SP-002.
 
@@ -23,23 +23,24 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | ID | Tipo | Épica | Título | Requiere | Puntos | Prioridad | Release | Severidad | Estado |
 |---|---|---|---|---|---|---|---|---|---|
 | EN-001 | Enabler | — | Para probar las historias de punta a punta, necesitamos el servicio funcionando con un caso mínimo y sus comprobaciones automáticas | — | 5 | P0 | REL-001 | — | Draft |
+| BUG-001 | Bug | — | La base de datos no pone tope a las esperas ni a las comprobaciones simultáneas, y una opción mal escrita en su dirección se ignora sin aviso | EN-001 | 2 | P0 | REL-001 | Menor | Draft |
 | SP-001 | Spike | Datos del reloj | Para programar la carga automática sin sorpresas, necesitamos comprobar que una cuenta de servicio de Google lee las cinco carpetas de Health Sync: listar, detectar novedades y descargar | — | 2 | P0 | REL-001 | — | Draft |
 | EN-008 | Enabler | Datos del reloj | Para probar sin exponer datos reales, necesitamos un conjunto de datos de ejemplo con los casos raros conocidos | — | 3 | P0 | REL-001 | — | Draft |
 | EN-005 | Enabler | — | Para que los días coincidan con la realidad, necesitamos tratar las fechas en la hora de Costa Rica | EN-001 | 2 | P0 | REL-001 | — | Draft |
 | EN-012 | Enabler | Gráficos y métricas | Para que la pantalla, los resúmenes y la IA digan siempre el mismo número, necesitamos que cada métrica se calcule en un solo lugar | EN-001 | 3 | P0 | REL-001 | — | Draft |
-| EN-014 | Enabler | Control de mis datos | Para poder corregir y borrar en cualquier sección (R7), necesitamos un único mecanismo de historial de cambios y de borrado recuperable | EN-001 | 3 | P0 | REL-001 | — | Draft |
+| EN-014 | Enabler | Control de mis datos | Para poder corregir y borrar en cualquier sección (R7), necesitamos un único mecanismo de historial de cambios y de borrado recuperable | EN-001, BUG-001 | 3 | P0 | REL-001 | — | Draft |
 | EN-006 | Enabler | Datos del reloj | Para cambiar de fuente sin rehacer Salud, necesitamos que cada fuente se conecte de la misma manera | EN-001 | 5 | P0 | REL-001 | — | Draft |
 | EN-013 | Enabler | Control de mis datos | Para que nadie más en la red lea mis datos de salud, necesitamos que la API solo responda a aplicaciones con su token | EN-001 | 3 | P0 | REL-001 | — | Draft |
 | EN-007 | Enabler | — | Para proteger la privacidad, necesitamos que los registros de actividad del sistema no contengan datos de salud | EN-001 | 2 | P1 | REL-001 | — | Draft |
 | EN-011 | Enabler | — | Para que el respaldo general del dueño sirva también para la base, necesitamos dejar cada día una copia completa y consistente en un archivo | EN-001 | 2 | P1 | REL-001 | — | Draft |
 | US-105 | Story | Uso desde Akashic | Como aplicación Akashic, quiero saber si Salud está disponible, para informarlo sin afectar a los demás módulos | EN-001 | 1 | P2 | REL-001 | — | Draft |
-| US-001 | Story | Presión arterial | Como usuario, quiero registrar una lectura de presión, para llevar el control sin papel | EN-001 | 3 | P1 | REL-001 | — | Draft |
+| US-001 | Story | Presión arterial | Como usuario, quiero registrar una lectura de presión, para llevar el control sin papel | EN-001, BUG-001 | 3 | P1 | REL-001 | — | Draft |
 | US-002 | Story | Presión arterial | Como usuario, quiero ver mis lecturas de presión de un período, para saber cómo he estado | US-001, EN-005 | 2 | P1 | REL-001 | — | Draft |
 | US-003 | Story | Presión arterial | Como usuario, quiero ver el promedio, el mínimo y el máximo de mi presión en un período, para no sacar la cuenta a mano | US-002, EN-012 | 2 | P1 | REL-001 | — | Draft |
 | US-004 | Story | Presión arterial | Como usuario, quiero ver una gráfica de mi presión, para notar si sube o baja | US-002, US-143 | 2 | P2 | REL-001 | — | Draft |
 | US-006 | Story | Presión arterial | Como usuario, quiero corregir una lectura de presión, para arreglar un error al escribirla | US-001, EN-014 | 2 | P1 | REL-001 | — | Draft |
 | US-007 | Story | Presión arterial | Como usuario, quiero borrar una lectura de presión, para quitar una que no vale | US-001, EN-014 | 1 | P2 | REL-001 | — | Draft |
-| US-008 | Story | Peso | Como usuario, quiero registrar mi peso, para seguir su evolución | EN-001 | 2 | P1 | REL-001 | — | Draft |
+| US-008 | Story | Peso | Como usuario, quiero registrar mi peso, para seguir su evolución | EN-001, BUG-001 | 2 | P1 | REL-001 | — | Draft |
 | US-009 | Story | Peso | Como usuario, quiero ver la tendencia de mi peso en un período, para no guiarme por los cambios de un solo día | US-008, US-143 | 3 | P1 | REL-001 | — | Draft |
 | US-010 | Story | Peso | Como usuario, quiero corregir un peso registrado, para arreglar un error | US-008, EN-014 | 2 | P2 | REL-001 | — | Draft |
 | US-011 | Story | Peso | Como usuario, quiero borrar un peso registrado, para quitar uno que no vale | US-008, EN-014 | 1 | P2 | REL-001 | — | Draft |
@@ -265,6 +266,11 @@ Mide el orden, no horas: no cuenta la espera por tus aprobaciones ni la CI. El t
 Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`) y el carril de cada ítem. El detalle va en `specs/<ID>/` cuando le toque.
 
 - EN-001: Carril `base`. La usan: Todas. Incluye los tres paquetes (`dominio`, `fuentes`, `servidor`), la base con migraciones, la suite de aceptación y la distribución por carriles de `docs/architecture.md`. Es el único ítem que frena a los demás: va solo en código. Sin imagen Docker: es EN-015. Su PR `spec/EN-001-ci` ajusta dos líneas de `aes.yml`: sin navegadores, y `Cargo.toml` en vez de `src` como señal de que ya hay código.
+- BUG-001: Carril `base`. Origen: EN-001 (verificación de TASK-001; hallazgos F-1, F-2 y F-3). Está solo en `dev`. Va antes de US-001, US-008 y EN-014, las primeras que guardan datos. Comportamiento correcto:
+  1. Cada llamada a `BaseDeDatos::conexiones` contesta dentro de un plazo, haya las que haya a la vez. Hoy esperan en fila: con la base muda y un plazo de 1 s, cinco contestaron a 1, 2, 3, 4 y 5 s.
+  2. Las comprobaciones de `/api/ready` abiertas a la vez tienen un tope que cabe en las 15 conexiones del servidor, y con la base sana ninguna da 503 por esa causa. Hoy no hay tope (visto en el código, sin reproducir).
+  3. Un parámetro desconocido en `DATABASE_URL` impide arrancar: código 2, nombra la variable y no muestra el valor (dueño, 2026-12-26). Hoy `?sslmod=…` se ignora sin aviso.
+  Severidad Menor: hoy ninguna ruta usa `conexiones` y ningún criterio aceptado se rompe.
 - SP-001: Carril `drive`. Añadido en la incepción: la arquitectura pide probarlo antes de programar el resto. Necesita que el dueño cree la cuenta de servicio y le comparta las carpetas como lectora. Comprueba también cómo se llaman los archivos dentro de cada carpeta y cada cuánto cambian. No necesita EN-001.
 - EN-008: Carril `ejemplos`. La usan: Todas las de importación y análisis. Cubre los ocho casos raros de `context/akashic-salud-notas-tecnicas.md`. Puede empezar ya con pulso, pasos, oxígeno y sueño. Para terminar necesita que el dueño deje en `context/muestras/` un archivo real de cada tipo: las notas no traen las columnas de las actividades ni los nombres de los archivos. Las fechas y los valores se cambian antes de entrar al repositorio, que es público. No necesita EN-001.
 - EN-005: Carril `fechas`. La usan: Todas las que usan fechas.
