@@ -181,7 +181,7 @@ Reglas de `traducir`, en este orden:
 Ningún mensaje (`Display`) lleva valores, nombres de archivo ni contenido (EN-007). Están en español.
 
 ### Cómo se comprueba (D-07)
-- La prueba de QA es `tests/acceptance/fuentes/reloj_inventado.rs`: una prueba de integración de Rust con el reloj inventado. Usa solo `dominio::fuentes`, `chrono`, `proptest` y la biblioteca estándar. Cada función empieza con su criterio: `ac_01_…`.
+- La prueba de QA es `tests/acceptance/fuentes/reloj_inventado.rs`: una prueba de integración de Rust con el reloj inventado; `reloj.rs`, `rechazos.rs` y `propiedades.rs`, en la misma carpeta, entran por `mod`. Usa solo `dominio::fuentes`, `chrono`, `proptest` y la biblioteca estándar. Cada función empieza con su criterio: `ac_01_…`.
 - El programador la conecta en `fuentes/Cargo.toml`, sin copiarla: `[[test]] name = "reloj_inventado"`, `path = "../tests/acceptance/fuentes/reloj_inventado.rs"`. Desde entonces también corre con `cargo test --workspace`.
 - Un comando por criterio, `specs/EN-006/EN-006-AC-0N.verify`: corre `cargo test -p fuentes --locked --test reloj_inventado ac_0N_`. Falla si no corrió ninguna prueba o si el `[[test]]` no apunta a ese archivo.
 - Antes del código, RED es "no hay una prueba con ese nombre". Para saber que la prueba compila contra el contrato, QA la compila en su carpeta temporal contra una copia del contrato con cuerpos `todo!()`, que no se entrega.
@@ -213,5 +213,7 @@ Ningún mensaje (`Display`) lleva valores, nombres de archivo ni contenido (EN-0
 | AC-04 | lecturas + descartes = filas, y cada descarte apunta a su fila mala | Archivos del reloj inventado con filas buenas y malas mezcladas | El generador, que sabe cuáles hizo malas |
 | AC-05 | El resultado no depende del orden de los traductores | Listas de traductores permutadas | El número de los que reconocen el archivo |
 
+- **Riesgo según `aes-risk.py`:** alto (`boundary`, `state`, `validation`). `state` no aplica: nada guarda estado.
+- **Pasadas independientes:** 20, 7 y 9 casos (Claude Sonnet 5.6, esfuerzo medio). Un caso repetido con otra expectativa se resolvió con el contrato (`Descarte` no tiene `Display`), y una ambigüedad, con D-08. Los 34 que quedan están en la prueba de QA (`acceptance-test-plan.md`).
 - **P3 (fuzzing):** no aplica. EN-006 no trae un lector de archivos reales; el del reloj inventado es código de prueba. El primero será el del pulso (US-134).
 - **Secuencias con estado y mutación de estado:** no hay estado guardado. La mutación se aplica a los límites y a las cuatro reglas de `traducir`.
