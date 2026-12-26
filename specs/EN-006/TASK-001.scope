@@ -1,6 +1,0 @@
-Cargo.toml
-Cargo.lock
-dominio/Cargo.toml
-dominio/src/lib.rs
-dominio/src/fuentes/**
-fuentes/Cargo.toml

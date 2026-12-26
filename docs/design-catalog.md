@@ -13,6 +13,9 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Los días, las horas sin zona y los períodos salen solo de `dominio::fechas`: `dia`, `hora_local`, `desde_hora_local` y `Periodo` | `dominio/src/fechas/` | Ocho ítems del backlog la requieren; si una lo hace en UTC, todo lo medido desde las 6 de la tarde cae al día siguiente | EN-005 |
 | Un tipo que solo existe si es válido: campos privados, reglas en el constructor y lecturas que no fallan | `fechas/periodo.rs` | Quien recibe un `Periodo` no vuelve a revisarlo | EN-005 |
 | Un período se consulta con `instantes()`: incluye `start` y excluye `end` | `fechas/periodo.rs` | Ningún carril suma horas ni busca "el último segundo" del día | EN-005 |
+| Una fuente son dos piezas: `Recolector` (cómo llega el archivo) y `Traductor` (qué dice). Un traductor nuevo no toca `dominio` ni la API | `dominio/src/fuentes/`; ejemplo completo en `tests/acceptance/fuentes/reloj.rs` | La vía y el formato cambian por separado: cuatro traductores en el backlog y una segunda fuente (US-089) | EN-006 |
+| Todo archivo se lee con `dominio::fuentes::traducir`: elige el traductor, rechaza lo no declarado y pone la vía y el nombre | `fuentes/traductor.rs` | Ningún traductor puede olvidar una regla ni el origen de los datos | EN-006 |
+| Lo malo se anota, no se corrige: una fila mala es un `Descarte` con su posición y su motivo, y el resto entra | `fuentes/traductor.rs` | Decisión del dueño (EN-006, D-01); la usa US-088 | EN-006 |
 
 ## Decidido no usar
 | Patrón o abstracción | Razón | Señal que haría reconsiderarlo | Desde |
@@ -25,11 +28,17 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | `chrono-tz` o una zona configurable | Seis horas fijas: ningún día dura distinto ni hay horas repetidas (EN-005, D-03) | Que Costa Rica vuelva a cambiar la hora | EN-005 |
 | Tipos propios `Dia` o `Instante` | `NaiveDate` y `DateTime` ya lo dicen | — | EN-005 |
 | Trait de reloj | `ahora` llega como parámetro | — | EN-005 |
+| Un tipo por unidad (`Lpm`, `Metros`) | El constructor y el nombre del campo ya la dicen | Una función que reciba dos magnitudes distintas y las pueda confundir | EN-006 |
+| `async-trait` o `dyn Recolector` | Cada vía se arranca con su tipo | Elegir la vía en marcha | EN-006 |
+| Lista de traductores vacía "por si acaso" | No hay ninguno real | US-134, que trae el primero | EN-006 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
 - **Configuración:** solo por variables de entorno, con una función pura de búsqueda (`Configuracion::desde`). Un error nombra la variable y nunca guarda la causa ni el valor. Se lee antes de iniciar los registros, porque el cliente de PostgreSQL escribe el valor de las opciones que no conoce.
 - **Secretos:** ningún tipo que contenga la clave deriva `Debug`.
 - **Causa de un error:** su `Display` la incluye y va al registro; el cuerpo de la respuesta es fijo.
+- **Datos de salud en un error:** los motivos son `&'static str`, así que un valor leído del archivo no cabe en ellos. `ArchivoOriginal` escribe su `Debug` a mano, con la vía y el tamaño. `Lote`, `Lectura` y los tipos del modelo sí muestran sus valores con `Debug`: no se registran (EN-007).
+- **Dos `Periodo`:** `dominio::fechas::Periodo` son días completos de Costa Rica; `dominio::fuentes::Periodo`, dos instantes de una medida del reloj. Quien use los dos los nombra con su módulo.
+- **Comparar momentos:** `==` entre dos `DateTime` compara solo el instante. La diferencia horaria se compara con `.offset()`.
 - **Tiempo:** los plazos llegan por el constructor, y ninguna prueba espera tiempo real.
 - **Pruebas con base real:** `ci/postgres.sh` levanta el contenedor compartido y es el único que conoce su imagen y puerto. En Rust, `#[sqlx::test]` crea la base de cada prueba; en aceptación, `support/base-de-datos.ts`.
 - **Consultas `query!`:** todavía no hay. La primera instala `sqlx-cli` (la misma versión que `sqlx`), genera `.sqlx/` con `cargo sqlx prepare --workspace` y lo sube a git. `SQLX_OFFLINE` ya está puesto.

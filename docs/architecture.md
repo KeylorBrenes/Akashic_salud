@@ -101,6 +101,8 @@ El modelo es propio y no copia el de ninguna marca:
 | Sueño | inicio, fin y tramos: profundo, ligero, REM, despierto o sin clasificar |
 | Actividad | tipo, inicio, fin, resumen y, si hay, puntos del recorrido |
 
+Está en `dominio/src/fuentes/modelo.rs` (EN-006). La variabilidad se suma cuando una fuente la traiga, y los puntos del recorrido llegan con US-041 a US-044.
+
 Todos llevan dispositivo, vía y archivo original. Reglas:
 
 - **Unidades fijas:** pulso en lpm, oxígeno en %, distancia en metros.
