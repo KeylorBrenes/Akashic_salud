@@ -29,12 +29,21 @@ mod tests {
     use serde_json::{Value, json};
     use tower::ServiceExt;
 
+    use std::time::Duration;
+
+    use sqlx::postgres::PgConnectOptions;
+
     use super::*;
+    use crate::base::base_de_datos::BaseDeDatos;
 
     const PROPIA: &str = "/api/openapi.json";
 
     fn app() -> Router {
+        // Nadie escucha en el puerto 1: esta aplicación no tiene base.
+        let opciones = PgConnectOptions::new().host("127.0.0.1").port(1);
+        let base = BaseDeDatos::nueva(opciones, Duration::from_secs(4));
         aplicacion(Arc::new(Estado {
+            base,
             version: env!("CARGO_PKG_VERSION"),
         }))
     }
@@ -82,7 +91,7 @@ mod tests {
 
     #[tokio::test]
     async fn un_metodo_no_admitido_dice_cual_si() {
-        for ruta in ["/api/health", PROPIA] {
+        for ruta in ["/api/health", "/api/ready", PROPIA] {
             let respuesta = pedir("POST", ruta).await;
             let allow = respuesta.headers()[header::ALLOW]
                 .to_str()
@@ -113,12 +122,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sin_base_no_esta_listo() {
+        let respuesta = pedir("GET", "/api/ready").await;
+        assert_eq!(respuesta.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            respuesta.headers()[header::CONTENT_TYPE],
+            "application/problem+json"
+        );
+        assert_eq!(
+            cuerpo(respuesta).await,
+            json!({
+                "type": "https://akashic.local/problems/database-unavailable",
+                "title": "Base de datos no disponible",
+                "status": 503,
+                "detail": "El servicio no puede usar su base de datos.",
+            })
+        );
+    }
+
+    #[tokio::test]
     async fn la_descripcion_contiene_exactamente_las_rutas_que_se_sirven() {
         let descripcion = cuerpo(pedir("GET", PROPIA).await).await;
         assert!(descripcion["openapi"].as_str().unwrap().starts_with("3."));
         assert_eq!(descripcion["info"]["version"], env!("CARGO_PKG_VERSION"));
         let rutas: Vec<&String> = descripcion["paths"].as_object().unwrap().keys().collect();
-        assert_eq!(rutas, ["/api/health"]);
+        assert_eq!(rutas, ["/api/health", "/api/ready"]);
         for ruta in rutas {
             assert_ne!(
                 pedir("GET", ruta).await.status(),

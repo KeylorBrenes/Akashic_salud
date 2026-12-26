@@ -28,6 +28,18 @@ impl Problema {
         )
     }
 
+    pub fn base_no_disponible() -> Self {
+        let problema = Self::nuevo(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Base de datos no disponible",
+            "El servicio no puede usar su base de datos.",
+        );
+        Self {
+            tipo: "https://akashic.local/problems/database-unavailable",
+            ..problema
+        }
+    }
+
     // Un error sin tipo propio: `about:blank`.
     fn nuevo(estado: StatusCode, title: &'static str, detail: &'static str) -> Self {
         Self {
