@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# BUG-001 AC-01: con la base muda, cada llamada contesta en su plazo desde que se hizo.
+# "DEFECTO" = el tiempo medido; "INFRA" = no se pudo medir.
+set -uo pipefail
+root=$(git rev-parse --show-toplevel) && cd "$root" || { echo "INFRA: no hay repositorio"; exit 2; }
+target=${CARGO_TARGET_DIR:-$root/target}
+tmp=$(mktemp -d) || { echo "INFRA: no hay carpeta temporal"; exit 2; }
+limpiar() {
+  rm -rf "$tmp" "$target"/debug/sonda-bug001* "$target"/debug/deps/sonda_bug001* \
+    "$target"/debug/.fingerprint/sonda-bug001*
+}
+trap limpiar EXIT
+mkdir "$tmp/src" && cp Cargo.lock "$tmp/" || { echo "INFRA: no se pudo preparar la sonda"; exit 2; }
+cat > "$tmp/Cargo.toml" <<TOML
+[workspace]
+[package]
+name = "sonda-bug001"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+servidor = { path = "$root/servidor" }
+sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "time"] }
+TOML
+cat > "$tmp/src/main.rs" <<'RUST'
+use servidor::base::base_de_datos::BaseDeDatos;
+use sqlx::postgres::{PgConnectOptions, PgSslMode};
+use std::{sync::Arc, time::Duration};
+use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle, time::Instant};
+
+const PLAZO: Duration = Duration::from_secs(1);
+const TOPE: Duration = Duration::from_millis(1500);
+
+// Error recibido (None: ninguno) y tiempo desde la propia llamada.
+type Medida = (Option<String>, Duration);
+
+fn llamar(base: &Arc<BaseDeDatos>, comprobar: bool) -> JoinHandle<Medida> {
+    let base = base.clone();
+    tokio::spawn(async move {
+        let inicio = Instant::now();
+        let llamada = async {
+            if comprobar {
+                base.comprobar().await.err().map(|e| format!("{e:?}"))
+            } else {
+                base.conexiones().await.err().map(|e| format!("{e:?}"))
+            }
+        };
+        let error = tokio::time::timeout(PLAZO * 20, llamada)
+            .await
+            .unwrap_or(Some("sin respuesta en 20 s".into()));
+        (error, inicio.elapsed())
+    })
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let oyente = TcpListener::bind("127.0.0.1:0").await.expect("INFRA: sin puerto");
+    let puerto = oyente.local_addr().expect("INFRA: sin puerto").port();
+    let (aviso, mut aceptada) = mpsc::unbounded_channel();
+    // Acepta y guarda las conexiones sin mandar un solo byte.
+    tokio::spawn(async move {
+        let mut mudas = Vec::new();
+        while let Ok((conexion, _)) = oyente.accept().await {
+            mudas.push(conexion);
+            let _ = aviso.send(());
+        }
+    });
+    let opciones = PgConnectOptions::new_without_pgpass()
+        .host("127.0.0.1")
+        .port(puerto)
+        .username("sonda")
+        .database("sonda")
+        .ssl_mode(PgSslMode::Disable);
+    let mut fallos = 0;
+
+    // Base muda: cinco conexiones() y cinco comprobar() a la vez.
+    let base = Arc::new(BaseDeDatos::nueva(opciones.clone(), PLAZO));
+    let lote = (0..10).map(|i| (format!("a la vez {i}"), llamar(&base, i >= 5))).collect();
+    fallos += medir(lote).await;
+
+    // Quien empezó a preparar la base se cancela: las demás siguen con su propio plazo.
+    while aceptada.try_recv().is_ok() {}
+    let base = Arc::new(BaseDeDatos::nueva(opciones, PLAZO));
+    let primera = llamar(&base, false);
+    aceptada.recv().await.expect("INFRA: el oyente no aceptó");
+    let resto = (0..3).map(|i| (format!("tras cancelar {i}"), llamar(&base, i == 2))).collect();
+    tokio::task::yield_now().await;
+    primera.abort();
+    fallos += medir(resto).await;
+
+    if fallos > 0 {
+        println!("DEFECTO: {fallos} llamadas no recibieron ErrorBase::Plazo en su propio plazo");
+        std::process::exit(1);
+    }
+    println!("OK: cada llamada recibió ErrorBase::Plazo en su propio plazo");
+}
+
+async fn medir(lote: Vec<(String, JoinHandle<Medida>)>) -> usize {
+    let mut fallos = 0;
+    let mut mayor = Duration::ZERO;
+    for (nombre, tarea) in lote {
+        let (error, tardo) = tarea.await.expect("INFRA: la llamada entró en pánico");
+        let bien = tardo <= TOPE && error.as_deref().is_some_and(|e| e.starts_with("Plazo"));
+        fallos += usize::from(!bien);
+        mayor = mayor.max(tardo);
+        let marca = if bien { "bien" } else { "MAL " };
+        println!("{marca} {nombre}: {} ms (tope {}), {error:?}", tardo.as_millis(), TOPE.as_millis());
+    }
+    // Si nadie esperó, la base no estaba muda y la medida no vale.
+    if mayor < PLAZO / 2 {
+        println!("INFRA: todas contestaron en menos de {} ms", mayor.as_millis() + 1);
+        std::process::exit(2);
+    }
+    fallos
+}
+RUST
+export CARGO_TARGET_DIR="$target" CARGO_INCREMENTAL=0
+cargo build --offline -q --manifest-path "$tmp/Cargo.toml" > "$tmp/build.log" 2>&1 ||
+  { cat "$tmp/build.log"; echo "INFRA: la sonda no compiló"; exit 2; }
+timeout 120 "$target/debug/sonda-bug001"
+codigo=$?
+(( codigo <= 1 )) || echo "INFRA: la sonda terminó con código $codigo"
+exit $codigo
