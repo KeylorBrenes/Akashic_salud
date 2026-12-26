@@ -1,6 +1,10 @@
 //! Días y horas de Costa Rica. Es la única puerta para saber a qué día pertenece un instante.
 
+mod periodo;
+
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, TimeZone};
+
+pub use periodo::{Periodo, PeriodoInvalido};
 
 /// Costa Rica no cambia la hora: siempre UTC−6.
 const COSTA_RICA: FixedOffset = match FixedOffset::west_opt(6 * 3600) {
