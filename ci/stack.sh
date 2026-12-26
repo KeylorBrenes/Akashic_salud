@@ -25,12 +25,41 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
-# ---------- The project's declaration (the example: Node for the web and the acceptance tests) ----------
-ECOSYSTEMS=(npm)
-LANGUAGES=(typescript javascript)
-TOOLS=(node npm)
+# ---------- The project's declaration (ADR-001: Rust workspace + Playwright acceptance runner) ----------
+# cargo: the workspace (dominio, fuentes, servidor). npm: only tests/acceptance (Playwright Test, the
+# acceptance runner AES reads). SQL: SQLx migrations applied by the Postgres integration tests.
+# Until EN-001 commits Cargo.toml and tests/acceptance, the blocks below have nothing to build: each
+# one runs as soon as its manifest exists, and never skips a check then.
+ECOSYSTEMS=(cargo npm)
+LANGUAGES=(rust typescript sql)
+TOOLS=(cargo cargo-audit node npm)
 
-# npm: each folder with a lockfile (they arrive as arguments: manifests and lockfiles of npm).
+# cargo: one audit per Cargo.lock (they arrive as arguments with the manifests).
+# An advisory is ignored only when its crate is in the lockfile but in no target's build graph
+# (SQLx records drivers in Cargo.lock that it does not compile).
+# Each ignored advisory is printed; a crate that enters the build makes the audit fail again.
+cargo_audit() {
+  local f dir report vuln id pkg ignores status=0
+  for f in "$@"; do
+    [[ "$f" == *Cargo.lock ]] || continue
+    dir=$(dirname "$f")
+    echo "== cargo audit ($f)"
+    report=$(cargo audit --file "$f" --json 2>/dev/null) || true
+    [[ -n "$report" ]] || report='{}'
+    ignores=()
+    while IFS=$'\t' read -r id pkg; do
+      [[ -n "$id" ]] || continue
+      if [[ -z "$(cargo tree -q --manifest-path "$dir/Cargo.toml" --target all -i "$pkg" 2>/dev/null)" ]]; then
+        echo "   $id ignored: $pkg is in $f but in no target's build graph"
+        ignores+=(--ignore "$id")
+      fi
+    done < <(jq -r '.vulnerabilities.list[]? | [.advisory.id, .package.name + "@" + .package.version] | @tsv' <<< "$report")
+    cargo audit --file "$f" "${ignores[@]}" || status=1
+  done
+  return $status
+}
+
+# npm: each folder with a lockfile (tests/acceptance).
 npm_audit() {
   local f status=0
   for f in "$@"; do
@@ -48,32 +77,61 @@ stack_setup() {
   done
 }
 
-# Optional (2.12.0): the quick checks, seconds and no tests (lint, typecheck, format, the comment width), that
-# every commit must pass on its own. ci/aes-each-commit.sh runs it before each commit and over a branch.
-# stack_quick() {
-#   bash ci/aes-comment-width.sh 100 src || return 1
-#   (cd web && npm run lint && npx tsc --noEmit) || return 1
-# }
+# The domain knows no watch brand (docs/architecture.md): a brand is data, never a condition in the code.
+no_brands() {
+  [[ -d dominio ]] || return 0
+  local hits
+  hits=$(git grep -niE 'huawei|garmin|apple|fitbit|xiaomi|samsung|health[ _-]?sync' -- dominio || true)
+  [[ -z "$hits" ]] && return 0
+  echo "$hits"
+  echo "::error::dominio/ names a brand: move it to fuentes/ (docs/architecture.md, 'La idea central')."
+  return 1
+}
 
-stack_validate() {
-  # One block per part of the product. Every command that exists must pass; none is optional in silence.
-  # Comments past the project's width (formatters do not wrap them; aes-harness, item 7):
-  # bash ci/aes-comment-width.sh 100 src || return 1
-  if [[ -f web/package.json ]]; then
-    (cd web && npm ci --no-audit --no-fund && npm run lint && npm test --if-present && npm run build) || return 1
+# The quick checks (seconds, no tests) every commit passes on its own (ci/aes-each-commit.sh).
+stack_quick() {
+  if [[ -f Cargo.toml ]]; then
+    cargo fmt --all --check || return 1
+    bash ci/aes-comment-width.sh 100 dominio fuentes servidor || return 1
+    no_brands || return 1
+  fi
+  if [[ -f tests/acceptance/package.json ]]; then
+    (cd tests/acceptance && npx prettier --check . && npx tsc --noEmit) || return 1
   fi
 }
 
-# What a task's change can break, for the end of the programmer's work. $1 is the task's base. When it cannot
-# tell (a manifest, a file of no known part), it validates everything. Rust: bash ci/aes-crates.sh "$1".
-stack_task() {
-  local changed
-  changed=$(git diff --name-only --no-renames "$1...HEAD" | grep -vE '^(docs|specs)/|^[^/]*\.md$' || true)
-  [[ -n "$changed" ]] || return 0
-  if grep -qvE '^web/' <<< "$changed" || grep -qE '(^|/)package(-lock)?\.json$' <<< "$changed"; then stack_validate; return; fi
-  [[ -d web/node_modules ]] || (cd web && npm ci --no-audit --no-fund) || return 1
-  (cd web && npm run lint && npm test --if-present) || return 1
+stack_validate() {
+  # One block per part of the product. Every command that exists must pass; none is optional in silence.
+  # SQL migrations (migrations/) are applied by the server's integration tests against a real Postgres.
+  if [[ -f Cargo.toml ]]; then
+    cargo fmt --all --check || return 1
+    bash ci/aes-comment-width.sh 100 dominio fuentes servidor || return 1
+    no_brands || return 1
+    cargo clippy --workspace --all-targets --locked -- -D warnings || return 1
+    # The binaries the acceptance fixture starts (aes-harness rule 3: never cargo run in a test).
+    cargo build --workspace --locked || return 1
+    cargo test --workspace --locked || return 1
+  fi
+  if [[ -f tests/acceptance/package.json ]]; then
+    (cd tests/acceptance && npm ci --no-audit --no-fund && npx prettier --check . && npx tsc --noEmit) || return 1
+  fi
 }
+
+
+# What a task's change can break: its crates and every crate that depends on them (ci/aes-crates.sh). The role's gate
+# runs it when the programmer ends; CI runs everything. $1 is the task's base.
+stack_task() {
+  local crates
+  crates=$(bash ci/aes-crates.sh "$1") || return 1
+  if [[ "$crates" == all ]]; then stack_validate; return; fi
+  if declare -F stack_quick >/dev/null; then stack_quick || return 1; fi
+  [[ -n "$crates" ]] || return 0
+  # shellcheck disable=SC2086  # several -p <crate>
+  cargo clippy $crates --all-targets --locked -- -D warnings || return 1
+  # shellcheck disable=SC2086
+  cargo test $crates --locked || return 1
+}
+
 # ---------- end of the project's declaration ----------
 
 # Below: the contract's mechanics. Do not adapt.
