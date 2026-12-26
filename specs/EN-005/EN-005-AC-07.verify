@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# EN-005 (AC-07): con la configuración de clippy de cada sección, sacar el día con `date_naive` se rechaza.
+# EN-005 (AC-07): con la configuración de clippy de cada sección, quitarle la zona a un momento
+# (`date_naive`, `naive_utc` o `naive_local`, cada uno por separado) se rechaza (D-08).
 # Salida: 0 cumple · 1 FALLO (la llamada se acepta o la configuración está mal) · 127 INFRAESTRUCTURA.
 set -uo pipefail
+# Sin color: las comprobaciones leen la salida de cargo, sea cual sea el CARGO_TERM_COLOR de quien llama.
+export CARGO_TERM_COLOR=never
 infra() { echo "INFRAESTRUCTURA: $*"; exit 127; }
 fallo() { echo "FALLO: $*"; exit 1; }
 command -v cargo >/dev/null 2>&1 || infra "no está cargo"
@@ -35,7 +38,7 @@ clippy() { # <sección> <cuerpo de la función>
     cargo clippy --offline --manifest-path "$tmp/Cargo.toml" -- -D warnings >"$tmp/salida" 2>&1
 }
 
-aceptan=()
+aceptadas=()
 for seccion in dominio fuentes servidor; do
   # Control: el mismo paquete sin la llamada tiene que pasar; si no, un rechazo no diría nada.
   if ! clippy "$seccion" 't.timestamp()'; then
@@ -43,17 +46,28 @@ for seccion in dominio fuentes servidor; do
     grep -qE "Clippy's configuration file|clippy\.toml" "$tmp/salida" && fallo "la configuración de clippy de $seccion está mal"
     infra "clippy falla con $seccion aun sin la llamada"
   fi
-  if clippy "$seccion" 't.date_naive()'; then
-    aceptan+=("$seccion")
-    continue
-  fi
-  if ! grep -qE '^error: use of a disallowed method `chrono::DateTime(::<[^`]*>)?::date_naive`' "$tmp/salida"; then
-    head -n 30 "$tmp/salida"
-    infra "clippy falla con $seccion por una causa que no es la llamada"
-  fi
-  grep -q 'dominio::fechas::dia' "$tmp/salida" \
-    || { head -n 30 "$tmp/salida"; fallo "el rechazo en $seccion no dice que se use dominio::fechas::dia"; }
-  echo "rechazada en $seccion"
+  for metodo in date_naive naive_utc naive_local; do
+    if clippy "$seccion" "t.$metodo()"; then
+      aceptadas+=("$metodo $seccion")
+      continue
+    fi
+    if ! grep -qE "^error: use of a disallowed method \`chrono::DateTime(::<[^\`]*>)?::$metodo\`" "$tmp/salida"; then
+      head -n 30 "$tmp/salida"
+      infra "clippy falla con $metodo() en $seccion por una causa que no es la llamada"
+    fi
+    grep -q 'dominio::fechas::dia' "$tmp/salida" \
+      || { head -n 30 "$tmp/salida"; fallo "el rechazo de $metodo() en $seccion no dice que se use dominio::fechas::dia"; }
+    echo "rechazado $metodo() en $seccion"
+  done
 done
-(( ${#aceptan[@]} == 0 )) || fallo "clippy acepta date_naive() con la configuración de: ${aceptan[*]}"
+
+# Un FALLO por método aceptado, con las secciones que lo aceptan.
+for metodo in date_naive naive_utc naive_local; do
+  secciones=()
+  for par in "${aceptadas[@]}"; do
+    [[ "${par% *}" == "$metodo" ]] && secciones+=("${par#* }")
+  done
+  (( ${#secciones[@]} == 0 )) || echo "FALLO: clippy acepta $metodo() con la configuración de: ${secciones[*]}"
+done
+(( ${#aceptadas[@]} == 0 )) || exit 1
 echo "OK: AC-07"
