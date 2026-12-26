@@ -73,7 +73,7 @@ impl Configuracion {
             .and_then(|url| PgConnectOptions::from_url(&url).ok())
             .ok_or(invalida(
                 "DATABASE_URL",
-                "una URL postgres:// o postgresql:// sin opciones desconocidas",
+                "una URL de esquema postgres o postgresql, sin opciones desconocidas",
             ))?;
         Ok(Self { bind, base })
     }
@@ -256,12 +256,13 @@ mod tests {
             "port=1&sslmod=disable",
             "port=1&sslmod=disable&user=u",
             "sslmod",
+            "SSLMODE=disable",
         ] {
             let mensaje = error(&[("DATABASE_URL", &con_opciones(opciones))]);
             assert_eq!(
                 mensaje,
-                "La variable de entorno DATABASE_URL no es válida: se espera una URL postgres:// \
-                 o postgresql:// sin opciones desconocidas.",
+                "La variable de entorno DATABASE_URL no es válida: se espera una URL de \
+                 esquema postgres o postgresql, sin opciones desconocidas.",
                 "{opciones}"
             );
         }
