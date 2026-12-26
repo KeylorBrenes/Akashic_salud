@@ -175,13 +175,15 @@ mod tests {
         fn un_instante_entra_si_y_solo_si_su_dia_entra(
             desde in cualquier_fecha(),
             largo in 0..1_000u64,
-            segundos in -3 * 86_400..1_003 * 86_400i64,
+            al_final in any::<bool>(),
+            segundos in -2 * 86_400..2 * 86_400i64,
         ) {
             let hasta = desde.checked_add_days(Days::new(largo));
             let Some(Ok(periodo)) = hasta.map(|h| Periodo::entre(desde, h)) else {
                 return Ok(());
             };
-            let medianoche = desde.and_time(NaiveTime::MIN).and_utc();
+            let borde = if al_final { periodo.hasta() } else { desde };
+            let medianoche = borde.and_time(NaiveTime::MIN).and_utc();
             let Some(t) = medianoche.checked_add_signed(TimeDelta::seconds(segundos)) else {
                 return Ok(());
             };
