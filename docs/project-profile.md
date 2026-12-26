@@ -42,7 +42,7 @@ Una tarea puede pedir otro con `**Nivel de modelo:** claude:opus`; el dueño lo 
 - Lenguaje y versión: Rust 1.100.1; TypeScript solo en `tests/acceptance`.
 - Framework: Axum + Tokio, utoipa, SQLx.
 - Base de datos: PostgreSQL 19, en un contenedor propio.
-- Infraestructura: imagen Docker y `compose.yaml`. Se construye fuera de la laptop.
+- Infraestructura: imagen Docker y `compose.yaml`, al final (EN-015). Se construye fuera de la laptop.
 - Integraciones: Google Drive (cuenta de servicio).
 
 ADR-001 está propuesto: se acepta con el PR de la incepción.
@@ -132,7 +132,7 @@ ADR-001 está propuesto: se acepta con el PR de la incepción.
   3. La aceptación arranca el binario ya construido (`target/debug/servidor`), nunca `cargo run`.
   4. Aceptación en paralelo desde la primera prueba: cada worker con su puerto (`AES_PORT_5090` más su índice) y su propia base.
   5. Sin navegadores de Playwright: solo `request`. EN-001 los quita del workflow.
-  6. Un `.verify` pesado corre solo su módulo.
+  6. Un `.verify` tarda menos de 60 s y corre solo su módulo: se repite en todos los PR futuros. Una prueba de repetición (correr lo mismo muchas veces para cazar un fallo intermitente) se hace una vez, en el PR que lo arregla, y no queda como `.verify`. En Finanzas, uno así ocupa de 71 a 133 s de una CI de 4 a 6 minutos (medido el 2026-12-25).
   7. Toda regla verificable va al linter o a `stack_validate`.
   8. Formato versionado en EN-001: `rustfmt.toml` (ancho 100, `reorder_modules = false`), `.editorconfig` y Prettier.
   9. Herramientas de cada vinculación: las comprueba `aes-doctor`.
@@ -143,8 +143,9 @@ ADR-001 está propuesto: se acepta con el PR de la incepción.
   14. Archivos compartidos partidos por carril desde el inicio; los índices se unen solos (`AES_UNION_RE`).
   15. Migraciones con fecha y hora.
   16. Directorio de compilación: uno por worktree, para que varias sesiones compilen a la vez sin esperarse. Si el disco o el tiempo no alcanzan, se pasa a uno compartido.
-  17. Flujo configurado antes del primer PR: hecho en la instalación.
-  18. Esta sección existe antes del primer ítem.
+  17. La imagen Docker no se construye en el PR de una historia: tiene su propio workflow, solo al cambiar el empaquetado o al publicar un release (EN-015).
+  18. Flujo configurado antes del primer PR: hecho en la instalación.
+  19. Esta sección existe antes del primer ítem.
 
 ## Controles por capas (06 §9)
 Los de la instalación de AES 2.25.0 sin cambios: hooks de `.claude/hooks/`, guard y compuertas en CI.

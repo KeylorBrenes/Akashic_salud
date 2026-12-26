@@ -15,7 +15,7 @@ Salud es el segundo de los tres servicios de Akashic. El dueño ya escribió la 
 |---|---|---|
 | Lenguaje | Rust 1.100.1, la misma versión que Finanzas, en un workspace de Cargo | Dueño **[D]**; la versión, por definir aquí |
 | Base | PostgreSQL 19 en un contenedor propio del servicio | Dueño **[D]**; la versión es la que él midió |
-| Despliegue | Docker Compose. La imagen se construye en la PC o en GitHub, nunca en la laptop | Dueño **[D]** |
+| Despliegue | Docker Compose, **al final del proyecto (EN-015)**. La imagen se construye en la PC o en GitHub, nunca en la laptop, y nunca en el PR de una historia | Dueño **[D]**; el momento, dueño (2026-12-25) |
 | Entrada del reloj | Google Drive con una cuenta de servicio, lectora de cinco carpetas; y subida a mano | Dueño **[D]** |
 | Cálculos | Todos en el backend; la interfaz solo pinta | Dueño **[D]** |
 | API | Axum + Tokio, con OpenAPI generado por utoipa | Recomendación |
@@ -47,6 +47,7 @@ Salud es el segundo de los tres servicios de Akashic. El dueño ya escribió la 
 
 - `ci/stack.sh` declara `cargo` y `npm` (solo `tests/acceptance`), y los lenguajes `rust`, `typescript` y `sql`.
 - La CI rechaza el nombre de una marca de reloj dentro de `dominio/`.
+- Hasta EN-015 no hay instalación en la laptop: el servicio corre en la PC como programa, con su PostgreSQL en un contenedor. Los problemas propios de la laptop (memoria, velocidad) se conocen al final; si hace falta antes, EN-015 se adelanta sin cambiar nada más.
 - Agregar una fuente exige compilar. No hay plugins cargados en caliente.
 
 ## Reversibilidad y riesgos

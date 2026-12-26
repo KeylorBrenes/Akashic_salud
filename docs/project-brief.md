@@ -105,7 +105,7 @@ Una métrica solo aparece si hay datos suficientes. Si no, dice qué falta.
 | REL-003 | Exámenes, citas, vacunas y medicamentos, con sus recordatorios | Exámenes y documentos médicos, Citas médicas, Vacunas, Medicamentos, Avisos |
 | REL-004 | Fotos, dictado y asistente con permisos; gimnasio | Fotos y borradores, Uso desde Akashic, Gimnasio, Control de mis datos |
 | REL-005 | Gráficas comparadas, filtradas y cruzadas; registros del Akashic anterior | Gráficos y métricas, Pasos y actividades, Control de mis datos |
-| REL-006 | Asociaciones, recuperación, tendencias, resúmenes y avisos por valores | Análisis de mi salud, Avisos, Hábitos |
+| REL-006 | Asociaciones, recuperación, tendencias, resúmenes y avisos por valores; instalación con Docker | Análisis de mi salud, Avisos, Hábitos |
 
 **Cómo se repartieron (pedido del dueño, 2026-12-25):** cada release mezcla secciones que no comparten archivos, para trabajar tres o cuatro historias a la vez. Las olas y la simulación están en `docs/backlog.md`, "Trabajo en paralelo".
 
@@ -139,10 +139,11 @@ Una métrica solo aparece si hay datos suficientes. Si no, dice qué falta.
 | Límites de los avisos y rangos de referencia de presión, glucosa y oxígeno | US-076, US-077, EPIC-019 | Decisión del dueño, con referencia médica citada |
 | De dónde sale el estrés que mide el reloj | Sin historia por ahora | Hoy no llega a Drive; se agrega si aparece una fuente |
 | Hábitos y registros existentes en la base anterior | US-090 | Inventario de los datos antes de migrar |
-| Notas técnicas de los formatos (`akashic-salud-notas-tecnicas.md`), que la arquitectura cita | EN-008, EN-004 y todos los traductores | El dueño las copia a `context/`. No estaban con los otros dos documentos |
+| Columnas de los archivos de actividades y nombres de los archivos: las notas técnicas no los traen | EN-008, US-041 y US-134 | El dueño deja en `context/muestras/` (local) un archivo real de cada tipo |
+| Un MCP en el núcleo de Akashic o uno por servicio (Finanzas C14) | Ningún ítem por ahora: Salud solo ofrece su API | Decisión del dueño, en el repositorio de la aplicación |
 | Si la cuenta de servicio lee bien las carpetas de Health Sync | US-081, US-083 | SP-001 |
 | Dónde vive la IA y qué parte corre en el servidor | US-104 y REL-004 | Decisión del dueño, fuera de este repositorio (arquitectura §10) |
-| Memoria real de la laptop servidor (unos 4 GB, por confirmar) | Despliegue y meta de 300 ms por gráfica | El dueño la confirma antes de cerrar el REL-001 |
+| Memoria real de la laptop servidor (unos 4 GB, por confirmar) | Despliegue y meta de 300 ms por gráfica | El dueño la confirma antes de EN-015 |
 
 ## Riesgos iniciales
 | Riesgo | Efecto | Mitigación |

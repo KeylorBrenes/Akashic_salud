@@ -80,7 +80,7 @@ Las historias del reloj añaden además su traductor, uno por señal: `fuentes/s
 
 | Grupo | Carriles |
 |---|---|
-| Cimientos | `base`, `fechas`, `historial`, `metricas`, `acceso`, `registros`, `respaldo` |
+| Cimientos | `base`, `fechas`, `historial`, `metricas`, `acceso`, `registros`, `respaldo`, `despliegue` |
 | Entrada del reloj | `fuentes`, `originales`, `lecturas`, `importacion`, `drive`, `ejemplos` |
 | Lo que mide el reloj | `sueno`, `corazon`, `oxigeno`, `pasos`, `actividades` |
 | Lo que se anota | `presion`, `peso`, `glucosa`, `variabilidad`, `habitos`, `gimnasio`, `hechos` |
@@ -119,6 +119,8 @@ Todos llevan dispositivo, vía y archivo original. Reglas:
 | Dos relojes o dos vías traen la misma señal | Se guardan ambas y una tabla de prioridad decide cuál se usa. Nunca se suman |
 | El traductor tenía un error | Se corrige y se reprocesan los originales en una sola transacción |
 | El usuario corrigió algo a mano | La corrección se guarda aparte y sobrevive al reproceso |
+| Un archivo trae varias noches, o su nombre no coincide con la hora de la noche | Cada noche se reconoce por sus tramos, nunca por el nombre del archivo |
+| Un período solo existe en el archivo mensual | Se importa igual: ningún tipo de archivo sobra |
 | Un archivo no se entiende | Queda marcado con su error; los demás siguen |
 
 **Documentos:** en disco, nombrados por su SHA-256, en la carpeta propia del módulo. El original no se modifica.
@@ -127,7 +129,7 @@ Todos llevan dispositivo, vía y archivo original. Reglas:
 
 - API REST con JSON, bajo `/v1`, y OpenAPI generado. Vivo y listo: `/api/health` y `/api/ready`, como en Finanzas.
 - Errores en Problem Details (RFC 9457). Fechas ISO 8601 con su diferencia horaria.
-- **Series:** `GET /v1/metricas` dice qué métricas hay y qué filtros acepta cada una. `GET /v1/series/<métrica>` responde siempre con la misma forma: puntos, resumen, período anterior, rango normal y marcas. Los huecos viajan como `null` con su estado, y no lleva colores ni textos de pantalla.
+- **Series:** `GET /v1/metricas` dice qué métricas hay y qué filtros acepta cada una. `GET /v1/series/<métrica>` acepta los filtros comunes `desde`, `hasta` y `agrupar`, y responde siempre con la misma forma: puntos, resumen, período anterior, rango normal y marcas. Los huecos viajan como `null` con su estado, y no lleva colores ni textos de pantalla.
 - Cada métrica se define una sola vez, en `dominio` (EN-012).
 
 ## Seguridad y privacidad
@@ -139,16 +141,17 @@ Todos llevan dispositivo, vía y archivo original. Reglas:
 
 ## Despliegue y operación
 
-- API, importación y recordatorios corren en el mismo programa y contenedor. Un bloqueo en la base evita dos importaciones a la vez.
+- **Docker se hace al final (EN-015), por decisión del dueño.** Hasta entonces Salud corre como programa (`servidor`) y solo su PostgreSQL usa un contenedor, en desarrollo y en las pruebas. Nada del código depende de Docker: la configuración llega por variables de entorno.
+- API, importación y recordatorios corren en el mismo programa. Un bloqueo en la base evita dos importaciones a la vez.
 - La importación corre cada hora y a pedido (US-083).
 - Los recordatorios se calculan desde la base: sobreviven a un reinicio y, si la hora ya pasó, no se mandan.
 - Ajustes de PostgreSQL medidos por el dueño: `shared_buffers=32MB`, `max_connections=15`, `max_wal_size=256MB`, `jit=off` y un proceso de limpieza.
 - Una copia diaria con `pg_dump` en una carpeta, que recoge el respaldo general (EN-011).
-- Apagado limpio con SIGTERM, registros a la salida estándar e imagen sin root.
+- Apagado limpio con SIGTERM y registros a la salida estándar, desde EN-001. Imagen sin root, en EN-015.
 
 ## Calidad no funcional
 
-- Menos de 300 ms por gráfica, medidos en la laptop. Si una no cumple, solo esa se precalcula.
+- Menos de 300 ms por gráfica. Se mide en la PC con los mismos ajustes de PostgreSQL y se confirma en la laptop con EN-015. Si una no cumple, solo esa se precalcula.
 - Pocos puntos por respuesta: por minuto, hora, día o semana, según el período, conservando mínimo y máximo.
 
 ## Cómo se comprueba la promesa

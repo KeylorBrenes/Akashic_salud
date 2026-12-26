@@ -3,9 +3,9 @@
 Fuente única del backlog (AES 02 §11). Las vistas (tablero HTML) se generan desde aquí, en un solo sentido. Los cambios pasan por pull request.
 
 **Visión:** que el dueño vea en un solo lugar cómo está, cómo viene cambiando y qué parece influir en su salud, con lo que mide su reloj y lo que él registra, sin revisar si los datos llegaron y con cifras que siempre calcula Salud, nunca la IA.
-**Stack:** Rust (workspace de Cargo) · API Axum + Tokio + SQLx + utoipa · PostgreSQL propio · Docker Compose. Solo backend: las pantallas viven en el repositorio de la aplicación (ADR-001, propuesto).
+**Stack:** Rust (workspace de Cargo) · API Axum + Tokio + SQLx + utoipa · PostgreSQL propio · Docker Compose, al final (EN-015). Solo backend: las pantallas viven en el repositorio de la aplicación (ADR-001, propuesto).
 
-Las historias y los enablers EN-001 a EN-012 conservan el ID y el texto del brief del dueño. US-094 y US-095 se retiraron allí y no se reutilizan. La incepción añadió cuatro ítems: EN-013, EN-014, SP-001 y SP-002.
+Las historias y los enablers EN-001 a EN-012 conservan el ID y el texto del brief del dueño. US-094 y US-095 se retiraron allí y no se reutilizan. La incepción añadió cinco ítems: EN-013, EN-014, EN-015, SP-001 y SP-002.
 
 ## Releases
 | Release | Objetivo (lo que el usuario ya puede hacer) | Estado |
@@ -180,6 +180,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | US-076 | Story | Avisos, recordatorios y resúmenes | Como usuario, quiero un aviso cuando un dato sea preocupante, para prestarle atención a tiempo | US-139, US-104 | 5 | P1 | REL-006 | — | Draft |
 | US-077 | Story | Avisos, recordatorios y resúmenes | Como usuario, quiero definir desde qué valor me avisa, para no recibir avisos inútiles | US-076 | 2 | P1 | REL-006 | — | Draft |
 | US-089 | Story | Datos del reloj | Como dueño, quiero cambiar la fuente de datos del reloj sin perder mi historial, para no depender de una sola app | US-081, EN-002, EN-003 | 5 | P2 | REL-006 | — | Draft |
+| EN-015 | Enabler | — | Para instalar Salud en el servidor con un solo comando, necesitamos su imagen Docker y su `compose.yaml` con la base | EN-001, EN-011 | 3 | P1 | REL-006 | — | Draft |
 
 ## Trabajo en paralelo
 
@@ -222,6 +223,7 @@ Cada **ola** junta ítems con los requisitos listos y carriles distintos. No hac
 | REL-006 | 1 | US-057 (asociaciones) · US-068 (recuperacion) · US-072 (hoy) · US-074 (resumenes) · US-076 (preocupantes) · US-070 (tendencias) · US-073 (sueno) · US-089 (fuentes) |
 | REL-006 | 2 | US-077 (preocupantes) · US-058 (asociaciones) · US-071 (tendencias) · US-131 (resumenes) |
 | REL-006 | 3 | US-069 (asociaciones) · US-132 (resumenes) |
+| REL-006 | 4 | EN-015 (despliegue) |
 
 Simulación con los puntos como duración y la regla de un ítem por carril:
 
@@ -232,9 +234,9 @@ Simulación con los puntos como duración y la regla de un ítem por carril:
 | REL-003 | 32 | 78 | 78 | 29 | 22 (3,5 veces menos) | 82% |
 | REL-004 | 32 | 87 | 87 | 31 | 25 (3,5 veces menos) | 84% |
 | REL-005 | 20 | 59 | 59 | 22 | 19 (3,1 veces menos) | 68% |
-| REL-006 | 14 | 48 | 48 | 16 | 13 (3,7 veces menos) | 92% |
+| REL-006 | 15 | 51 | 51 | 19 | 16 (3,2 veces menos) | 75% |
 
-Mide el orden, no horas: no cuenta la espera por tus aprobaciones ni la CI. El tramo más lento es el comienzo del REL-001, porque EN-001 crea el proyecto y mientras tanto solo pueden avanzar SP-001 y EN-008. Esos dos esperan algo del dueño (la cuenta de servicio de Google y `akashic-salud-notas-tecnicas.md`): hasta que lo entregue, solo puede empezar EN-001.
+Mide el orden, no horas: no cuenta la espera por tus aprobaciones ni la CI. El tramo más lento es el comienzo del REL-001, porque EN-001 crea el proyecto y mientras tanto solo pueden avanzar EN-008, que puede empezar ya, y SP-001, que espera la cuenta de servicio de Google. EN-015 va solo, al final, por decisión del dueño.
 
 ## Epics
 | Épica | Qué hace el usuario |
@@ -262,16 +264,16 @@ Mide el orden, no horas: no cuenta la espera por tus aprobaciones ni la CI. El t
 ## Notes
 Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`) y el carril de cada ítem. El detalle va en `specs/<ID>/` cuando le toque.
 
-- EN-001: Carril `base`. La usan: Todas. Incluye los tres paquetes (`dominio`, `fuentes`, `servidor`), la base con migraciones, la imagen Docker, la suite de aceptación y la distribución por carriles de `docs/architecture.md`. Es el único ítem que frena a los demás: va solo en código. Su PR `spec/EN-001-ci` ajusta dos líneas de `aes.yml`: sin navegadores, y `Cargo.toml` en vez de `src` como señal de que ya hay código.
-- SP-001: Carril `drive`. Añadido en la incepción: la arquitectura pide probarlo antes de programar el resto. Necesita que el dueño cree la cuenta de servicio y le comparta las carpetas como lectora. No necesita EN-001.
-- EN-008: Carril `ejemplos`. La usan: Todas las de importación y análisis. Necesita `akashic-salud-notas-tecnicas.md` (formatos y casos raros), que todavía no está en `context/`. Los valores se cambian antes de entrar al repositorio, que es público. No necesita EN-001.
+- EN-001: Carril `base`. La usan: Todas. Incluye los tres paquetes (`dominio`, `fuentes`, `servidor`), la base con migraciones, la suite de aceptación y la distribución por carriles de `docs/architecture.md`. Es el único ítem que frena a los demás: va solo en código. Sin imagen Docker: es EN-015. Su PR `spec/EN-001-ci` ajusta dos líneas de `aes.yml`: sin navegadores, y `Cargo.toml` en vez de `src` como señal de que ya hay código.
+- SP-001: Carril `drive`. Añadido en la incepción: la arquitectura pide probarlo antes de programar el resto. Necesita que el dueño cree la cuenta de servicio y le comparta las carpetas como lectora. Comprueba también cómo se llaman los archivos dentro de cada carpeta y cada cuánto cambian. No necesita EN-001.
+- EN-008: Carril `ejemplos`. La usan: Todas las de importación y análisis. Cubre los ocho casos raros de `context/akashic-salud-notas-tecnicas.md`. Puede empezar ya con pulso, pasos, oxígeno y sueño. Para terminar necesita que el dueño deje en `context/muestras/` un archivo real de cada tipo: las notas no traen las columnas de las actividades ni los nombres de los archivos. Las fechas y los valores se cambian antes de entrar al repositorio, que es público. No necesita EN-001.
 - EN-005: Carril `fechas`. La usan: Todas las que usan fechas.
 - EN-012: Carril `metricas`. La usan: Todas las que muestran métricas.
 - EN-014: Carril `historial`. Añadido en la incepción: sin él, la primera "corregir" de cada sección inventaría su propio historial. Verlo es US-091 y recuperar, US-092.
-- EN-006: Carril `fuentes`. La usan: US-089. Interfaces `Recolector` y `Traductor`, modelo común y la prueba del reloj inventado. No incluye traductores reales: cada señal trae el suyo con su historia.
+- EN-006: Carril `fuentes`. La usan: US-089. Interfaces `Recolector` y `Traductor`, modelo común y la prueba del reloj inventado. No incluye traductores reales: cada señal trae el suyo con su historia. El `Traductor` recibe el archivo original, sea del formato que sea: el respaldo previsto entrega SQLite, no CSV (US-089).
 - EN-013: Carril `acceso`. Añadido en la incepción: la arquitectura pide un token por aplicación y el brief solo trae los permisos (US-096). T3.
 - EN-007: Carril `registros`. La usan: Todas.
-- EN-011: Carril `respaldo`. La usan: Todas.
+- EN-011: Carril `respaldo`. La usan: Todas. La versión de `pg_dump` tiene que ser igual o mayor que la de la base.
 - US-105: Carril `base`. R11.
 - US-001: Carril `presion`. Sistólica, diastólica, fecha y hora; pulso y nota opcionales.
 - US-002: Carril `presion`. Por fechas o por "últimos N días".
@@ -285,12 +287,12 @@ Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`)
 - US-011: Carril `peso`. R7.
 - US-143: Carril `metricas`. R15. Motor de series: cada sección registra las suyas en su propio archivo.
 - EN-002: Carril `originales`. La usan: US-081, US-082, US-088.
-- EN-003: Carril `lecturas`. La usan: US-081, US-082, US-089.
+- EN-003: Carril `lecturas`. La usan: US-081, US-082, US-089. Un mes puede venir solo en el archivo mensual: ningún tipo de archivo se da por sobrante.
 - US-134: Carril `importacion`. R1, R6; mismo resultado que la carga automática. Primer camino completo de los datos del reloj, sin esperar a Drive. Trae el traductor del pulso.
 - US-081: Carril `drive`. R6.
 - US-084: Carril `importacion`.
 - US-088: Carril `originales`. Un archivo malo no detiene a los demás.
-- EN-004: Carril `sueno`. La usan: US-023 a US-031.
+- EN-004: Carril `sueno`. La usan: US-023 a US-031. Un archivo puede traer varias noches y la hora de su nombre puede no coincidir con la de otro: la noche se reconoce por sus tramos, nunca por el nombre. Una noche que falta en el semanal no se borra.
 - US-023: Carril `sueno`. Hora de dormir, de despertar y duración. Trae el traductor del sueño.
 - US-024: Carril `sueno`. Imprescindible.
 - US-012: Carril `glucosa`.
@@ -305,22 +307,22 @@ Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`)
 - US-037: Carril `pasos`. R5. Trae el traductor de los pasos.
 - US-038: Carril `pasos`. Empieza en 5.000.
 - US-040: Carril `pasos`. Suma los minutos de ejercicio registrado y los minutos con 100 pasos o más, sin contar dos veces el mismo minuto (propuesta). Falta confirmar qué es un minuto activo (brief §10).
-- US-041: Carril `actividades`. Trae el traductor FIT.
-- US-042: Carril `actividades`. Duración, distancia, pulso, pasos y calorías, si vienen. Las calorías son una estimación del reloj.
+- US-041: Carril `actividades`. Trae los traductores del resumen (CSV de 8 y de 17 columnas) y del FIT. TCX, GPX y KML no se leen: el FIT ya trae el detalle por segundo.
+- US-042: Carril `actividades`. Duración, distancia, pulso, pasos y calorías, si vienen. Las calorías son una estimación del reloj. El resumen trae 8 o 17 columnas según su fecha; las calorías, los pasos y el pulso solo vienen en el de 17.
 - US-044: Carril `actividades`.
 - US-025: Carril `sueno`. R4, R5.
 - US-027: Carril `sueno`.
 - US-028: Carril `sueno`. Se calcula contra la meta.
 - US-029: Carril `sueno`.
-- US-030: Carril `sueno`. Las siestas pueden venir sin fases.
+- US-030: Carril `sueno`. Las siestas pueden venir sin fases. Una siesta puede ser un único tramo ligero, incluso de más de dos horas.
 - US-054: Carril `habitos`. Fecha y hora; cantidad y nota opcionales.
 - US-055: Carril `habitos`. Sin tipos repetidos.
 - US-056: Carril `habitos`.
 - US-059: Carril `habitos`. R7.
 - US-060: Carril `habitos`. R7.
-- US-082: Carril `importacion`. Desde junio de 2025; R6.
+- US-082: Carril `importacion`. Desde junio de 2025; R6. Hay meses que solo tienen archivo mensual.
 - US-083: Carril `drive`. Avisa si todavía no hay nada nuevo.
-- US-087: Carril `importacion`. R4.
+- US-087: Carril `importacion`. R4. Distingue lo que Health Sync todavía puede reenviar de lo que ya no.
 - US-135: Carril `metricas`. R4, R5: los huecos se ven como huecos. Se construye sobre el motor; no toca las secciones.
 - EN-009: Carril `documentos`. La usan: US-016, US-061, US-107, US-113.
 - US-061: Carril `documentos`. Obligatorio: archivo, fecha y lugar (hospital, clínica o laboratorio). Opcional: hora, tipo, médico y nota. Admite varias páginas. Se conserva el original.
@@ -334,7 +336,7 @@ Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`)
 - EN-010: Carril `avisos`. La usan: US-118, US-123, US-126. Motor común. Cada tipo de aviso es un archivo de la sección que lo pide.
 - US-104: Carril `avisos`. Cada aviso se entrega una sola vez.
 - US-080: Carril `avisos`.
-- US-085: Carril `importacion`. Se repite según la tabla de EPIC-012, no a diario; no depende del teléfono.
+- US-085: Carril `importacion`. Se repite según la tabla de EPIC-012, no a diario; no depende del teléfono. Tras un corte, el sueño solo recupera las últimas 3 noches y la última semana completa; por eso importa avisar pronto.
 - US-086: Carril `importacion`. Salud entrega el enlace dentro del aviso; abrirlo es de la aplicación.
 - US-112: Carril `citas`. Fecha, hora y motivo; lugar, médico y nota opcionales. También por dictado (US-102).
 - US-113: Carril `citas`.
@@ -375,7 +377,7 @@ Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`)
 - US-092: Carril `historial`.
 - US-096: Carril `acceso`. Incluye al asistente. T3.
 - US-097: Carril `acceso`. T3.
-- US-098: Carril `consultas`. Los mismos filtros en todos los datos. Las series para gráficos están en EPIC-019.
+- US-098: Carril `consultas`. Los mismos filtros en todos los datos. Las series para gráficos están en EPIC-019. Filtros comunes: `desde`, `hasta` y `agrupar`.
 - US-099: Carril `consultas`. R2.
 - US-100: Carril `consultas`. R4, R5.
 - US-101: Carril `catalogo`. Se mantiene al día con las funciones reales.
@@ -419,4 +421,5 @@ Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`)
 - US-132: Carril `resumenes`. Semanal, quincenal, mensual o nunca.
 - US-076: Carril `preocupantes`. R8, R10. Faltan los límites y rangos de referencia, con fuente médica citada (brief §10).
 - US-077: Carril `preocupantes`.
-- US-089: Carril `fuentes`. R6.
+- US-089: Carril `fuentes`. R6. Candidata: Gadgetbridge, que exporta SQLite; falta comprobar si trae el oxígeno de este reloj. Se prueba si Health Sync se detiene más de dos veces en un mes. Intervals.icu está descartada.
+- EN-015: Carril `despliegue`. Añadido por decisión del dueño (2026-12-25): Docker se hace al puro final. Hasta entonces Salud corre como programa y solo la base usa un contenedor. Incluye la guía de instalación y medir en la laptop la memoria y los 300 ms por gráfica. Su workflow construye la imagen solo al cambiar el empaquetado o al publicar un release, nunca en el PR de una historia. Si el dueño quiere instalarlo antes, se adelanta sin tocar nada más.
