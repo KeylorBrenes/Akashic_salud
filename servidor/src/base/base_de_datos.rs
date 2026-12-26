@@ -410,6 +410,74 @@ pub(crate) mod tests {
             .map(|_| tokio::spawn(vencer(Arc::clone(&base), false)))
             .collect();
         la_del_turno_a_medio_plazo(llamadas, PLAZO).await;
+
+        tokio::time::resume();
+        comprobar_pasando(&base, &mut entrantes, &destino)
+            .await
+            .unwrap();
+    }
+
+    // Deja pasar todo hasta que el cliente nombra la tabla de migraciones; ahí enmudece y devuelve
+    // las dos conexiones, abiertas.
+    async fn enmudecer_en_la_puesta_al_dia(
+        mut cliente: TcpStream,
+        destino: &PgConnectOptions,
+    ) -> (TcpStream, TcpStream) {
+        let direccion = (destino.get_host(), destino.get_port());
+        let mut servidor = TcpStream::connect(direccion).await.unwrap();
+        let (mut del_cliente, mut del_servidor) = ([0; 8192], [0; 8192]);
+        loop {
+            tokio::select! {
+                leidos = cliente.read(&mut del_cliente) => {
+                    let mensaje = &del_cliente[..leidos.unwrap()];
+                    assert!(!mensaje.is_empty(), "el cliente cerró antes de la puesta al día");
+                    let tabla = b"_sqlx_migrations";
+                    if mensaje.windows(tabla.len()).any(|trozo| trozo == tabla) {
+                        return (cliente, servidor);
+                    }
+                    servidor.write_all(mensaje).await.unwrap();
+                }
+                leidos = servidor.read(&mut del_servidor) => {
+                    cliente.write_all(&del_servidor[..leidos.unwrap()]).await.unwrap();
+                }
+            }
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn enmudecer_con_la_puesta_al_dia_empezada_no_reinicia_el_plazo(
+        _: PgPoolOptions,
+        destino: PgConnectOptions,
+    ) {
+        let (opciones, mut entrantes) = intermediario(&destino).await;
+        let base = Arc::new(BaseDeDatos::nueva(opciones, PLAZO));
+        let mut llamadas = a_la_vez(&base, 6);
+        let conexion = entrantes.recv().await.unwrap();
+        let _abiertas = enmudecer_en_la_puesta_al_dia(conexion, &destino).await;
+        // Hasta aquí el reloj es el de verdad: por eso las cotas tienen holgura.
+        tokio::time::pause();
+        let holgura = Duration::from_secs(1);
+
+        let primera = llamadas.remove(0).await.unwrap();
+        assert!(primera >= PLAZO / 2 && primera < PLAZO, "{primera:?}");
+        for llamada in llamadas {
+            let tardo = llamada.await.unwrap();
+            assert!(tardo >= PLAZO && tardo < PLAZO + holgura, "{tardo:?}");
+        }
+    }
+
+    // Con menos de 1 ms de límite, el servidor no puede recibir 0, que es "sin límite".
+    #[tokio::test]
+    async fn el_limite_que_recibe_el_servidor_es_de_1_ms_como_minimo() {
+        let (opciones, mut entrantes) = oyente().await;
+        let opciones = opciones.ssl_mode(PgSslMode::Disable);
+        let revision = tokio::spawn(revisar(opciones, Duration::from_micros(750)));
+        let mut conexion = entrantes.recv().await.unwrap();
+        let mut saludo = [0; 1024];
+        let leidos = conexion.read(&mut saludo).await.unwrap();
+        let saludo = String::from_utf8_lossy(&saludo[..leidos]);
+        assert!(saludo.contains("statement_timeout=1"), "{saludo:?}");
+        revision.abort();
     }
 
     #[sqlx::test(migrations = false)]
@@ -582,6 +650,13 @@ pub(crate) mod tests {
         Termina,
     }
 
+    // Una espera que, si algo va mal, hace fallar la prueba en vez de colgarla.
+    async fn con_limite<T>(espera: impl Future<Output = T>) -> T {
+        tokio::time::timeout(Duration::from_secs(5), espera)
+            .await
+            .expect("la espera no terminó")
+    }
+
     // Recorre los pasos con las comprobaciones retenidas en un intermediario. Devuelve lo que
     // contestó cada pregunta y lo que dice el modelo: una comprobación describe la base de cuando
     // empezó, y su "listo" solo sirve a quien preguntó antes.
@@ -634,13 +709,14 @@ pub(crate) mod tests {
                     }
                     for i in resueltas {
                         esperadas[i] = habia;
-                        obtenidas[i] = llamadas[i].take().unwrap().await.unwrap();
+                        obtenidas[i] = con_limite(llamadas[i].take().unwrap()).await.unwrap();
                     }
                 }
             }
             if en_curso.is_none() && !cola.is_empty() {
                 reloj += 1;
-                en_curso = Some((reloj, hay_base, entrantes.recv().await.unwrap()));
+                let conexion = con_limite(entrantes.recv()).await.unwrap();
+                en_curso = Some((reloj, hay_base, conexion));
             }
             // Nunca hay una segunda comprobación abierta.
             assert!(entrantes.try_recv().is_err());
