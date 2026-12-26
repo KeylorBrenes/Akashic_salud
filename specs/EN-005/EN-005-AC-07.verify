@@ -2,6 +2,8 @@
 # EN-005 (AC-07): con la configuración de clippy de cada sección, sacar el día con `date_naive` se rechaza.
 # Salida: 0 cumple · 1 FALLO (la llamada se acepta o la configuración está mal) · 127 INFRAESTRUCTURA.
 set -uo pipefail
+# Sin color: las comprobaciones leen la salida de cargo, sea cual sea el CARGO_TERM_COLOR de quien llama.
+export CARGO_TERM_COLOR=never
 infra() { echo "INFRAESTRUCTURA: $*"; exit 127; }
 fallo() { echo "FALLO: $*"; exit 1; }
 command -v cargo >/dev/null 2>&1 || infra "no está cargo"

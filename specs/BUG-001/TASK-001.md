@@ -44,9 +44,11 @@ Ninguno. Un `Mutex` de Tokio (atiende en orden de llegada) basta como turno.
 
 ### Cómo funciona `comprobar`
 1. Anota `llegada` (`tokio::time::Instant::now()`) **antes** de esperar nada.
-2. Todo lo demás va dentro de un único `tokio::time::timeout(self.plazo, …)`: la espera del turno y la comprobación. Vencido, `ErrorBase::Plazo`.
+2. Todo lo demás va dentro de un `tokio::time::timeout(self.plazo, …)`: la espera del turno y la comprobación. Vencido, `ErrorBase::Plazo`.
 3. Con el turno en la mano: si `ultima_lista` es **estrictamente posterior** a `llegada`, contesta `Ok` sin tocar la base. Esa comprobación empezó después de la pregunta, así que describe la base igual que una propia.
-4. Si no, anota `inicio`, llama a `revisar` y, solo si salió bien, guarda `inicio`.
+4. Si no, anota `inicio`, llama a `revisar` con un límite propio de **la mitad del plazo** (D-08) y, solo si salió bien, guarda `inicio`. Vencido ese límite, contesta `ErrorBase::Plazo` con ese medio plazo y suelta el turno, sin reintentar.
+
+Por qué la mitad: el turno se atiende en orden, así que quien pregunta con la base ya sana tiene delante, como mucho, un intento atascado. Ese intento acaba en medio plazo y le queda la otra mitad para el suyo. Con el plazo entero, una conexión muerta deja sin tiempo a quien pregunta después.
 
 Consecuencias que hay que conservar:
 - **Solo se comparte el éxito.** Quien esperaba detrás de un fallo comprueba por su cuenta con el plazo que le queda.
@@ -55,7 +57,7 @@ Consecuencias que hay que conservar:
 - Cien preguntas a la vez cuestan una o dos comprobaciones.
 
 ### La conexión que se abandona
-Si el plazo vence mientras PostgreSQL espera un bloqueo, el cliente suelta el socket, pero la sesión del servidor sigue abierta hasta que el bloqueo termina, y cada pregunta siguiente dejaría otra. Por eso `revisar` conecta con `statement_timeout` igual al plazo, en milisegundos (`PgConnectOptions::options([("statement_timeout", …)])`): el servidor la suelta también. Solo en la conexión de la comprobación, nunca en el pool. Un plazo de menos de 1 ms daría 0, que en PostgreSQL significa "sin límite": usa 1 como mínimo.
+Si el plazo vence mientras PostgreSQL espera un bloqueo, el cliente suelta el socket, pero la sesión del servidor sigue abierta hasta que el bloqueo termina, y cada pregunta siguiente dejaría otra. Por eso `revisar` conecta con `statement_timeout` igual al límite del intento (medio plazo), en milisegundos (`PgConnectOptions::options([("statement_timeout", …)])`): el servidor la suelta también. Solo en la conexión de la comprobación, nunca en el pool. Un límite de menos de 1 ms daría 0, que en PostgreSQL significa "sin límite": usa 1 como mínimo.
 
 ### `conexiones`
 `al_dia` deja de ser un `OnceCell` que hace esperar en fila: pasa a ser una marca sin espera (`std::sync::OnceLock<()>` o `AtomicBool`). Si no está puesta, llama a `comprobar` y la pone si salió bien. El plazo es el de `comprobar`: no se añade otro.
@@ -64,7 +66,7 @@ Si el plazo vence mientras PostgreSQL espera un bloqueo, el cliente suelta el so
 - Se descompone una sola vez con `url::Url` y esa misma `Url` pasa a `PgConnectOptions::from_url` (trait `ConnectOptions`). La comprobación del esquema se mantiene como está.
 - Las opciones se leen con `query_pairs()`, que separa y decodifica como el cliente. Se comparan los nombres exactos, con mayúsculas; `options[<nombre>]` exige empezar por `options[` y terminar en `]`.
 - Se rechaza **antes** de llamar a `from_url`: así el cliente nunca escribe el valor de la opción en el registro.
-- El error es `Invalida("DATABASE_URL", …)`. Su texto pasa a decir que se espera una URL `postgres://` o `postgresql://` sin opciones desconocidas. No nombra la opción (D-04).
+- El error es `Invalida("DATABASE_URL", …)`. Su texto pasa a decir que se espera una URL de esquema postgres o postgresql, sin opciones desconocidas (sin escribir `postgres://`, que puede ser un trozo del valor). No nombra la opción (D-04).
 - En `main.rs` solo cambia el comentario de `main`, que hoy explica el orden por ese aviso del cliente: el orden se conserva, para que nada de una configuración inválida llegue a los registros.
 
 ### Lo que no se hace
@@ -77,7 +79,7 @@ Si el plazo vence mientras PostgreSQL espera un bloqueo, el cliente suelta el so
 ## Estados que introduce
 | Estado | Lo crea | Lo limpia |
 |---|---|---|
-| Turno ocupado | Una comprobación en curso | Su fin, su plazo o su cancelación |
+| Turno ocupado | Una comprobación en curso | Su fin, su medio plazo o su cancelación |
 | Última comprobación buena | Un éxito de `revisar` | Nada; solo vale para quien llegó antes de que empezara |
 
 ## Pruebas técnicas que pide la nota
@@ -85,9 +87,10 @@ Sin esperar tiempo real: el oyente mudo que ya existe, con el reloj en pausa (`s
 
 | Pieza | Casos |
 |---|---|
-| Plazos | Muchas llamadas a la vez, mezclando `comprobar` y `conexiones`, vencen todas en su plazo exacto. Otra que llega a mitad del plazo de la primera vence en el suyo |
+| Plazos | Muchas llamadas a la vez, mezclando `comprobar` y `conexiones`: la que tiene el turno vence a medio plazo y ninguna pasa de su plazo. Otra que llega más tarde tampoco pasa del suyo |
+| Conexión muerta | Una comprobación se atasca en una conexión que nunca contesta; la base queda sana para las conexiones nuevas y **justo después** llega otra pregunta: recibe `Ok` dentro de su plazo, con la primera conexión todavía abierta y muda |
 | Cancelación | Con la base muda, se suelta la que tiene el turno: las que esperan vencen a tiempo, y con la base de vuelta la siguiente da `Ok` |
-| Fases | La base deja pasar los primeros mensajes y luego enmudece, y también enmudece después de haber estado sana: las llamadas a la vez vencen en su plazo, que no se reinicia |
+| Fases | La base deja pasar los primeros mensajes y luego enmudece, y también enmudece después de haber estado sana: ninguna llamada a la vez pasa de su plazo, que no se reinicia |
 | Por HTTP | Con la base muda, varias `GET /api/ready` a la vez dan 503 en su plazo, y `GET /api/health` da 200 mientras tanto |
 | Una a la vez | Base real y vacía, 50 `comprobar` simultáneas: todas `Ok` y la base al día; las sesiones que PostgreSQL llegó a abrir son muchas menos que 50 (una secuencia o `pg_stat_database.sessions`, no un muestreo) |
 | Sin "listo" heredado | Contra un modelo simple: secuencias generadas de "llega una pregunta", "la base cae", "la base vuelve" y "termina la comprobación en curso"; ninguna pregunta recibe un "listo" de una comprobación que empezó antes que ella. Caso mínimo como prueba fija: A con la comprobación retenida, cae la base, llega B, se suelta A; B falla |
@@ -119,7 +122,7 @@ bash ci/validate.sh
 
 ## Presupuesto
 - **Producción:** 70 (base de datos 35, configuración 30, `Cargo` 2)
-- **Pruebas:** 270
+- **Pruebas:** 600
 
 ## Plan de commits
 1. `fix(BUG-001): cada espera por la base tiene su propio plazo y se comprueba una vez` — AC-01 y AC-02, con sus pruebas
