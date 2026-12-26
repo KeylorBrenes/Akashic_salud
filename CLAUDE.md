@@ -1,4 +1,4 @@
-# [Project] — project instructions
+# Akashic Salud — project instructions
 
 Project managed with **AES 2.25.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
@@ -19,11 +19,19 @@ Project managed with **AES 2.25.0** (https://github.com/KeylorBrenes/AES---Agent
 - Hooks in `.claude/hooks/` restrict what each role writes. If one blocks you, do not get around it or ask another agent: report BLOCKED for the human.
 
 ## Structure
-- `src/`: [application]. `tests/[unit]/`: technical tests (programmer).
+- The Cargo workspace: `dominio/` (model, rules, metrics; no I/O, no brands), `fuentes/` (collectors and translators), `servidor/` (API, database, import, notices). `migrations/`: SQLx, timestamp versions. Unit and integration tests inside each crate (programmer).
+- `context/` is local only (the owner's original brief and architecture): never committed, and role worktrees do not have it. What the roles need is in `docs/project-brief.md` and `docs/architecture.md`.
 - `tests/acceptance/`: acceptance tests (**QA only**).
 - `specs/<ID>/<ID>.md`: the story, in the customer's language; it is kept. `specs/<ID>/plan.md`, `TASK-*`, `acceptance-test-plan.md`: the technical plan, deleted at close. `*.verify`: verification commands, kept (**orchestrator, QA and human**).
 - `docs/backlog.md`: the single source of the backlog. An item's status lives in its story (`specs/<ID>/<ID>.md`) from Ready on, and only `Released` goes back in its row (`node .claude/scripts/aes-backlog.mjs set|status|sync`, 2.17.0); the board `.aes/board.html` is generated from it, by itself, after each `git pull` (local hook; by hand: `node .claude/scripts/aes-board.mjs`).
 - `docs/`: brief, architecture, ADRs, design catalogue, profile, backlog (with defect severity), feature map (`docs/feature-map.md`), findings, `docs/aes/` (DoR/DoD).
+
+## Several items at once: lanes
+- Each item has a **lane** (its note in `docs/backlog.md`): a section with its own folders (`docs/architecture.md`, "Carriles"). The owner runs three or four sessions at a time, one item each.
+- Before claiming an item: `node .claude/scripts/aes-items.mjs` (what is free), and check that no item in progress has the same lane. If one does, propose a free item of another lane.
+- A design note's surface stays inside the item's lane. Touching another lane's folder is a dependency: declare it, or agree on it first.
+- `lib.rs` and `rutas.rs` gain one line per section and no logic; `AES_UNION_RE` keeps both sides when two items add theirs.
+- This repository is backend only: every screen lives in the Akashic application's repository. "Ver una gráfica" here means the API delivers its series.
 
 ## Commands
 - Validations: `bash ci/validate.sh` (the stack adapter `ci/stack.sh`; its contract: `bash ci/stack-check.sh --tools`. A new ecosystem or language changes the adapter first, in a spec/ PR: the `aes-stack` skill)
@@ -48,7 +56,12 @@ Project managed with **AES 2.25.0** (https://github.com/KeylorBrenes/AES---Agent
 `tests/acceptance/`, `specs/`, `ci/`, `.github/`, `.claude/`, `.opencode/`, `.codex/`, `.agents/`, `.opencodereview/`, `docs/ci/`, `opencode.json`, `AGENTS.md`, `CLAUDE.md`.
 
 ## Conventions the linter does not catch
-- [One line per real project convention: date and amount formats in the API, errors, forbidden patterns.]
+- Missing is never zero (R4): `null` with its state. A partial day is marked and stays out of the averages (R5).
+- Every number is computed once, in `dominio`, and the API delivers it ready (R2, R15).
+- API under `/v1`: Problem Details errors, ISO 8601 dates with offset. Days are Costa Rica days, only through the dates module (EN-005).
+- The repository is public: no real health data in code, tests, fixtures, logs, reports or PRs.
+- Domain names in Spanish without accents or ñ (`sueno`); comments and texts in Spanish.
+- Container images never come from Docker Hub, which refuses anonymous pulls at random: official ones from `public.ecr.aws/docker/library/` (learned in Akashic Finanzas, CH-013).
 - A stored value is compared with the same normalization it was stored with (case, accents, ASCII or Unicode rules).
 - New migrations take a timestamp version (never the next number by hand).
 - Commits: `struct:` (no behaviour change) or `feat:` / `fix:` / `test:` / `docs:` / `chore:`. Never mixed.

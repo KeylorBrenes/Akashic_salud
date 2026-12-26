@@ -9,13 +9,15 @@ description: Runtimes and tools of the project's stack
 runs:
   using: composite
   steps:
-    # ---------- The project's (the example: Node for the web and the acceptance tests) ----------
+    # ---------- The project's (ADR-001: Rust workspace + Playwright acceptance runner, API only) ----------
+    - uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: "1.100.1"
+        components: "clippy, rustfmt"
+    - uses: Swatinem/rust-cache@v2
+    - uses: taiki-e/install-action@v2
+      with: { tool: cargo-audit }
     - uses: actions/setup-node@v7
       with:
         node-version: lts/*
-    # Rust, for example:
-    # - uses: dtolnay/rust-toolchain@stable
-    #   with: { components: "clippy, rustfmt" }
-    # - uses: taiki-e/install-action@v2
-    #   with: { tool: cargo-audit }
     # ---------- end of the project's ----------
