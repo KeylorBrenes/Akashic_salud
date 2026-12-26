@@ -10,3 +10,11 @@ workspace = true
 
 [dependencies]
 dominio.workspace = true
+
+[dev-dependencies]
+chrono.workspace = true
+proptest.workspace = true
+
+[[test]]
+name = "reloj_inventado"
+path = "../tests/acceptance/fuentes/reloj_inventado.rs"
