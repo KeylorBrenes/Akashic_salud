@@ -1,0 +1,130 @@
+//! El `Router` final: las rutas de todos los carriles, su descripción y los errores comunes.
+
+use std::sync::Arc;
+
+use axum::routing::get;
+use axum::{Json, Router};
+use utoipa::openapi::Info;
+
+use super::Estado;
+use super::problema::Problema;
+use crate::rutas::rutas;
+
+pub fn aplicacion(estado: Arc<Estado>) -> Router {
+    let (router, mut descripcion) = rutas().split_for_parts();
+    descripcion.info = Info::new("Akashic Salud", estado.version);
+    router
+        .route("/api/openapi.json", get(|| async { Json(descripcion) }))
+        // Van después de sumar todas las rutas: así valen para cada una.
+        .method_not_allowed_fallback(|| async { Problema::metodo_no_permitido() })
+        .fallback(|| async { Problema::no_encontrado() })
+        .with_state(estado)
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::{Body, to_bytes};
+    use axum::http::{Request, StatusCode, header};
+    use axum::response::Response;
+    use serde_json::{Value, json};
+    use tower::ServiceExt;
+
+    use super::*;
+
+    const PROPIA: &str = "/api/openapi.json";
+
+    fn app() -> Router {
+        aplicacion(Arc::new(Estado {
+            version: env!("CARGO_PKG_VERSION"),
+        }))
+    }
+
+    async fn pedir(metodo: &str, ruta: &str) -> Response {
+        let peticion = Request::builder()
+            .method(metodo)
+            .uri(ruta)
+            .body(Body::empty())
+            .unwrap();
+        app().oneshot(peticion).await.unwrap()
+    }
+
+    async fn cuerpo(respuesta: Response) -> Value {
+        let bytes = to_bytes(respuesta.into_body(), usize::MAX).await.unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    async fn es_problema(respuesta: Response, estado: u16, titulo: &str, detalle: &str) {
+        assert_eq!(respuesta.status().as_u16(), estado);
+        assert_eq!(
+            respuesta.headers()[header::CONTENT_TYPE],
+            "application/problem+json"
+        );
+        assert_eq!(
+            cuerpo(respuesta).await,
+            json!({"type": "about:blank", "title": titulo, "status": estado, "detail": detalle})
+        );
+    }
+
+    #[tokio::test]
+    async fn lo_que_no_existe_responde_no_encontrado() {
+        for ruta in ["/", "/api", "/api/health/", "/v1/x"] {
+            for metodo in ["GET", "POST"] {
+                es_problema(
+                    pedir(metodo, ruta).await,
+                    404,
+                    "No encontrado",
+                    "La ruta no existe.",
+                )
+                .await;
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn un_metodo_no_admitido_dice_cual_si() {
+        for ruta in ["/api/health", PROPIA] {
+            let respuesta = pedir("POST", ruta).await;
+            let allow = respuesta.headers()[header::ALLOW]
+                .to_str()
+                .unwrap()
+                .to_owned();
+            assert!(
+                allow.split(',').any(|metodo| metodo.trim() == "GET"),
+                "{ruta}: {allow}"
+            );
+            es_problema(
+                respuesta,
+                405,
+                "Método no permitido",
+                "La ruta no admite este método.",
+            )
+            .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn vivo_indica_la_version_del_paquete() {
+        let respuesta = pedir("GET", "/api/health").await;
+        assert_eq!(respuesta.status(), StatusCode::OK);
+        assert_eq!(
+            cuerpo(respuesta).await,
+            json!({"status": "ok", "version": env!("CARGO_PKG_VERSION")})
+        );
+    }
+
+    #[tokio::test]
+    async fn la_descripcion_contiene_exactamente_las_rutas_que_se_sirven() {
+        let descripcion = cuerpo(pedir("GET", PROPIA).await).await;
+        assert!(descripcion["openapi"].as_str().unwrap().starts_with("3."));
+        assert_eq!(descripcion["info"]["version"], env!("CARGO_PKG_VERSION"));
+        let rutas: Vec<&String> = descripcion["paths"].as_object().unwrap().keys().collect();
+        assert_eq!(rutas, ["/api/health"]);
+        for ruta in rutas {
+            assert_ne!(
+                pedir("GET", ruta).await.status(),
+                StatusCode::NOT_FOUND,
+                "{ruta}"
+            );
+        }
+    }
+}

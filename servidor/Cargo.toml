@@ -11,8 +11,17 @@ workspace = true
 [dependencies]
 dominio.workspace = true
 fuentes.workspace = true
+axum.workspace = true
+serde.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+serde_json.workspace = true
+tower.workspace = true
