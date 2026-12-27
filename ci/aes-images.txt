@@ -1,0 +1,3 @@
+# The container images CI uses, one per line, by the name the project uses. CI keeps its own copy of each
+# in ghcr.io (aes-images.yml), so that the limits of the public registries do not stop it.
+public.ecr.aws/docker/library/postgres:19-alpine
