@@ -3,3 +3,4 @@
 pub mod fechas;
 pub mod fuentes;
 pub mod metricas;
+pub mod lecturas;
