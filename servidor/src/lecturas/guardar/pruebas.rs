@@ -4,6 +4,40 @@ use chrono::DateTime;
 use dominio::fuentes::{Dato, Dispositivo, Lectura, Medicion};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
+#[sqlx::test(migrations = false)]
+async fn guardar_configura_diez_segundos_para_el_turno(
+    _: PgPoolOptions,
+    opciones: PgConnectOptions,
+) {
+    let base = BaseDeDatos::nueva(opciones, Duration::from_secs(15));
+    let pool = base.conexiones().await.unwrap();
+    sqlx::raw_sql(
+        "
+        CREATE TABLE espera_observada (plazo interval NOT NULL);
+        CREATE FUNCTION anotar_espera() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            INSERT INTO espera_observada VALUES (current_setting('lock_timeout')::interval);
+            RETURN NEW;
+        END $$;
+        CREATE TRIGGER anotar_espera AFTER INSERT ON lecturas
+            FOR EACH ROW EXECUTE FUNCTION anotar_espera();
+        ",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+
+    let fecha = DateTime::UNIX_EPOCH.fixed_offset();
+    guardar(&base, &lote(1), fecha).await.unwrap();
+    let segundos: f64 = sqlx::query_scalar(
+        "SELECT extract(epoch FROM plazo)::double precision FROM espera_observada",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(segundos, 10.0);
+}
+
 async fn esperando(base: &BaseDeDatos, turno: i64) {
     let pool = base.conexiones().await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {

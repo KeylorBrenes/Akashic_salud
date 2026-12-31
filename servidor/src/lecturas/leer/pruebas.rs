@@ -4,6 +4,27 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use std::time::Duration;
 
 #[sqlx::test(migrations = false)]
+async fn desde_se_trunca_hacia_el_pasado_al_microsegundo(
+    _: PgPoolOptions,
+    opciones: PgConnectOptions,
+) {
+    let base = BaseDeDatos::nueva(opciones, Duration::from_secs(10));
+    let momento = DateTime::parse_from_rfc3339("1999-01-01T00:00:00Z").unwrap();
+    sqlx::query(
+        "INSERT INTO lecturas (dispositivo, campo, momento, desfase_s, valor, via, archivo, fecha_archivo)
+         VALUES ('Reloj', 'pulso', $1, 0, 70, 'manual', 'a', $1)",
+    )
+    .bind(momento.to_utc())
+    .execute(base.conexiones().await.unwrap())
+    .await
+    .unwrap();
+    let desde = momento + chrono::TimeDelta::nanoseconds(500);
+    let hasta = momento + chrono::TimeDelta::microseconds(1);
+    let resultado = guardadas(&base, Senal::Pulso, desde, hasta).await.unwrap();
+    assert_eq!(resultado.len(), 1);
+}
+
+#[sqlx::test(migrations = false)]
 async fn una_cifra_sin_actividad_es_corrupcion(_: PgPoolOptions, opciones: PgConnectOptions) {
     let base = BaseDeDatos::nueva(opciones, Duration::from_secs(10));
     sqlx::query(
