@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO lecturas (dispositivo, campo, momento, desfase_s, fin, fin_desfase_s,\n            valor, tipo, fecha_archivo, via, archivo)\n        SELECT filas.*, $10, $11\n        FROM UNNEST($1::text[], $2::text[], $3::timestamptz[], $4::integer[],\n            $5::timestamptz[], $6::integer[], $7::float8[], $8::text[], $9::timestamptz[]) filas\n        ON CONFLICT (dispositivo, campo, momento) DO UPDATE SET\n            desfase_s = EXCLUDED.desfase_s, fin = EXCLUDED.fin, fin_desfase_s = EXCLUDED.fin_desfase_s,\n            valor = EXCLUDED.valor, tipo = EXCLUDED.tipo, fecha_archivo = EXCLUDED.fecha_archivo,\n            via = EXCLUDED.via, archivo = EXCLUDED.archivo",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray",
+        "TimestamptzArray",
+        "Int4Array",
+        "TimestamptzArray",
+        "Int4Array",
+        "Float8Array",
+        "TextArray",
+        "TimestamptzArray",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "725f733633923b0c0c07e82e4f428042c400f4dae468e8dde024200778c12ed4"
+}
