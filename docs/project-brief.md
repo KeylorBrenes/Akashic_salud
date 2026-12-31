@@ -139,9 +139,9 @@ Una métrica solo aparece si hay datos suficientes. Si no, dice qué falta.
 | Límites de los avisos y rangos de referencia de presión, glucosa y oxígeno | US-076, US-077, EPIC-019 | Decisión del dueño, con referencia médica citada |
 | De dónde sale el estrés que mide el reloj | Sin historia por ahora | Hoy no llega a Drive; se agrega si aparece una fuente |
 | Hábitos y registros existentes en la base anterior | US-090 | Inventario de los datos antes de migrar |
-| Columnas de los archivos de actividades y nombres de los archivos: las notas técnicas no los traen | EN-008, US-041 y US-134 | El dueño deja en `context/muestras/` (local) un archivo real de cada tipo |
+| Columnas de los archivos de actividades y nombres de los archivos: las notas técnicas no los traen | EN-008, US-041 y US-134 | Resuelto (SP-001, 2026-12-30): están en `docs/spikes/SP-001.md`, y las muestras, en `context/muestras/` (local) |
 | Un MCP en el núcleo de Akashic o uno por servicio (Finanzas C14) | Ningún ítem por ahora: Salud solo ofrece su API | Decisión del dueño, en el repositorio de la aplicación |
-| Si la cuenta de servicio lee bien las carpetas de Health Sync | US-081, US-083 | SP-001 |
+| Si la cuenta de servicio lee bien las carpetas de Health Sync | US-081, US-083 | Resuelto (SP-001, 2026-12-30): sí, según ADR-002 |
 | Dónde vive la IA y qué parte corre en el servidor | US-104 y REL-004 | Decisión del dueño, fuera de este repositorio (arquitectura §10) |
 | Memoria real de la laptop servidor (unos 4 GB, por confirmar) | Despliegue y meta de 300 ms por gráfica | El dueño la confirma antes de EN-015 |
 

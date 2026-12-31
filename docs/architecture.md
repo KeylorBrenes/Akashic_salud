@@ -118,6 +118,7 @@ Todos llevan dispositivo, vía y archivo original. Reglas:
 | El mismo dato llega en el archivo diario, semanal y mensual | Se reconoce por dispositivo, vía, señal e instante, y se guarda una vez |
 | El semanal corrige la noche del diario | El sueño se compara por horas que se cruzan. Gana el archivo más reciente |
 | Un archivo nuevo no trae un dato que ya estaba | No se borra |
+| Un archivo desaparece de Drive | No se borra nada: Health Sync reemplaza cada archivo por otro con el mismo nombre (ADR-002) |
 | Dos relojes o dos vías traen la misma señal | Se guardan ambas y una tabla de prioridad decide cuál se usa. Nunca se suman |
 | El traductor tenía un error | Se corrige y se reprocesan los originales en una sola transacción |
 | El usuario corrigió algo a mano | La corrección se guarda aparte y sobrevive al reproceso |
@@ -166,3 +167,4 @@ Todos llevan dispositivo, vía y archivo original. Reglas:
 | ID | Decisión | Estado |
 |---|---|---|
 | ADR-001 | Stack, tres paquetes y carriles | Aceptado |
+| ADR-002 | Conexión con Google Drive y cómo se detecta lo nuevo | Aceptado |
