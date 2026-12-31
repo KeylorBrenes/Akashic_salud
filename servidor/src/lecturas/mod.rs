@@ -4,8 +4,10 @@ use dominio::lecturas::Rechazo;
 use crate::base::base_de_datos::ErrorBase;
 
 mod fila;
+mod guardar;
 
 pub use dominio::lecturas::Guardado;
+pub use guardar::guardar;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Guardada {

@@ -1,0 +1,126 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT DISTINCT l.dispositivo, l.campo, l.momento, l.desfase_s, l.fin,\n            l.fin_desfase_s, l.valor, l.tipo, l.fecha_archivo\n        FROM lecturas l JOIN UNNEST($1::text[], $2::text[], $3::timestamptz[])\n            AS claves(dispositivo, campo, momento) USING (dispositivo, campo, momento)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dispositivo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "dispositivo"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "campo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "campo"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "momento",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "momento"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "desfase_s",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "desfase_s"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "fin",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "fin"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "fin_desfase_s",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "fin_desfase_s"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "valor",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "valor"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "tipo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "tipo"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "fecha_archivo",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "fecha_archivo"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray",
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "d817c65e87080b5b26926ce068d95dbb837b74483ba6f7f1ff305771a714582c"
+}
