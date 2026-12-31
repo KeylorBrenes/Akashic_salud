@@ -203,6 +203,103 @@ mod tests {
     }
 
     #[test]
+    fn cambiar_solo_el_numero_de_pasos_corrige_y_escribe() {
+        let fin = momento(1);
+        let original = registro(Campo::Pasos, 0, 2, Contenido::Pasos { fin, pasos: 7 });
+        let entrante = Registro {
+            contenido: Contenido::Pasos { fin, pasos: 9 },
+            ..original.clone()
+        };
+        let previos = HashMap::from([(original.clave.clone(), original)]);
+        let fusion = fusionar(&previos, vec![vec![entrante]]);
+        assert_eq!(
+            fusion.resultado,
+            Guardado {
+                nuevas: 0,
+                corregidas: 1,
+                repetidas: 0
+            }
+        );
+        let [escrito] = fusion.escribir.as_slice() else {
+            panic!("se esperaba una escritura");
+        };
+        assert!(matches!(
+            escrito.contenido,
+            Contenido::Pasos { pasos: 9, .. }
+        ));
+    }
+
+    #[test]
+    fn cambiar_solo_el_tipo_de_actividad_corrige_y_escribe() {
+        let fin = momento(1);
+        let original = registro(
+            Campo::Actividad,
+            0,
+            2,
+            Contenido::Actividad {
+                fin,
+                tipo: TipoActividad::Caminata,
+            },
+        );
+        let entrante = Registro {
+            contenido: Contenido::Actividad {
+                fin,
+                tipo: TipoActividad::Carrera,
+            },
+            ..original.clone()
+        };
+        let previos = HashMap::from([(original.clave.clone(), original)]);
+        let fusion = fusionar(&previos, vec![vec![entrante]]);
+        assert_eq!(
+            fusion.resultado,
+            Guardado {
+                nuevas: 0,
+                corregidas: 1,
+                repetidas: 0
+            }
+        );
+        let [escrito] = fusion.escribir.as_slice() else {
+            panic!("se esperaba una escritura");
+        };
+        assert!(matches!(
+            escrito.contenido,
+            Contenido::Actividad {
+                tipo: TipoActividad::Carrera,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn una_cifra_se_corrige_con_su_fecha_aunque_el_principal_sea_mas_reciente() {
+        let mut previos = HashMap::new();
+        let clave = registro(Campo::ActividadCalorias, 0, 1, Contenido::Valor(10.0)).clave;
+        for (fecha, cifra) in [(1, Some(10.0)), (3, None), (2, Some(20.0))] {
+            let mut grupo = vec![registro(
+                Campo::Actividad,
+                0,
+                fecha,
+                Contenido::Actividad {
+                    fin: momento(1),
+                    tipo: TipoActividad::Caminata,
+                },
+            )];
+            if let Some(valor) = cifra {
+                grupo.push(registro(
+                    Campo::ActividadCalorias,
+                    0,
+                    fecha,
+                    Contenido::Valor(valor),
+                ));
+            }
+            let fusion = fusionar(&previos, vec![grupo]);
+            aplicar(&mut previos, fusion);
+        }
+        assert_eq!(previos[&clave].fecha, momento(2));
+        assert!(matches!(previos[&clave].contenido, Contenido::Valor(20.0)));
+    }
+
+    #[test]
     fn las_repeticiones_del_lote_se_cuentan_segun_el_estado_final() {
         let original = pulso(0, 1, 70);
         let previos = HashMap::from([(original.clave.clone(), original.clone())]);
@@ -253,10 +350,12 @@ mod tests {
     proptest! {
         #[test]
         fn fechas_distintas_dan_el_maximo_por_clave_en_cualquier_orden(
-            entradas in prop::collection::vec((0i64..5, 1u8..100, any::<bool>()), 0..30),
+            entradas in prop::collection::vec((0i64..5, 1u8..100, any::<bool>()), 0..30)
+                .prop_map(|entradas| (1i64..).zip(entradas).collect::<Vec<_>>())
+                .prop_shuffle(),
         ) {
             let mut modelo = HashMap::new();
-            let lotes: Vec<_> = (1i64..).zip(entradas).map(|(fecha, (instante, valor, presente))| {
+            let lotes: Vec<_> = entradas.into_iter().map(|(fecha, (instante, valor, presente))| {
                 let principal = registro(Campo::Actividad, instante, fecha, Contenido::Actividad {
                     fin: momento(instante + 1), tipo: TipoActividad::Caminata,
                 });
@@ -267,7 +366,10 @@ mod tests {
                 }
                 for r in &grupo {
                     let cifra = (r.clave.campo == Campo::ActividadCalorias).then_some(valor);
-                    modelo.insert(r.clave.clone(), (fecha, cifra));
+                    let vigente = modelo.entry(r.clave.clone()).or_insert((fecha, cifra));
+                    if fecha > vigente.0 {
+                        *vigente = (fecha, cifra);
+                    }
                 }
                 vec![grupo]
             }).collect();
@@ -287,9 +389,7 @@ mod tests {
             };
             let esperado = modelo.into_iter().map(|(k, (f, v))| (k, (f, v.map(f64::from))))
                 .collect::<HashMap<_, _>>();
-            prop_assert_eq!(&filas(&lotes), &esperado);
-            let invertidos: Vec<_> = lotes.into_iter().rev().collect();
-            prop_assert_eq!(filas(&invertidos), esperado);
+            prop_assert_eq!(filas(&lotes), esperado);
         }
 
         #[test]
