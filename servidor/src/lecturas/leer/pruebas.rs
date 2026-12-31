@@ -4,7 +4,7 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use std::time::Duration;
 
 #[sqlx::test(migrations = false)]
-async fn desde_se_trunca_hacia_el_pasado_al_microsegundo(
+async fn los_limites_se_truncan_hacia_el_pasado_al_microsegundo(
     _: PgPoolOptions,
     opciones: PgConnectOptions,
 ) {
@@ -22,6 +22,11 @@ async fn desde_se_trunca_hacia_el_pasado_al_microsegundo(
     let hasta = momento + chrono::TimeDelta::microseconds(1);
     let resultado = guardadas(&base, Senal::Pulso, desde, hasta).await.unwrap();
     assert_eq!(resultado.len(), 1);
+
+    let desde = momento - chrono::TimeDelta::microseconds(1);
+    let hasta = momento + chrono::TimeDelta::nanoseconds(500);
+    let resultado = guardadas(&base, Senal::Pulso, desde, hasta).await.unwrap();
+    assert_eq!(resultado.len(), 0);
 }
 
 #[sqlx::test(migrations = false)]
