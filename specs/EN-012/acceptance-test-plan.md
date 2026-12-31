@@ -8,7 +8,19 @@ La prueba de integración en `tests/acceptance/metricas/resumen.rs` cubre ejempl
 - **Conservación y redondeo.** Sobre enteros `i128` se compara la suma exacta con los centavos entregados multiplicados por cantidad y escala. La distancia máxima es media unidad de entrega y los empates se alejan de cero. También se comparan cantidad y extremos con las entradas. Casos mínimos de control: 72,34 y 72,35 entregan 72,35, y tres lecturas 0,005, 0,005 y 0,004999 entregan 0.
 - **Orden, cancelación y umbral.** Se reordenan lecturas con claves generadas. Un modelo de listas clasifica días y reúne lecturas completas. Se comparan las cifras, las fechas ordenadas, el conteo por estado, los motivos de faltante y el umbral. Se cambian valores parciales y se agregan datos y marcas fuera del tramo visible. Los casos fijos verifican cancelación de magnitudes opuestas y los extremos construibles del calendario.
 - **Persistencia, cancelación de operaciones, reintentos y concurrencia.** El contrato es de funciones puras, así que estos escenarios quedan fuera de alcance. Las entradas sintéticas son lecturas locales en memoria y las genera `proptest`.
-- **Repetición con la implementación.** `cargo test -p dominio --locked --test metricas`. Para repetir un criterio, usar su `.verify`. El RED actual no ejecutó las propiedades, por lo que todavía no hay un contraejemplo generado que guardar.
+- **Repetición con la implementación.** `cargo test -p dominio --locked --test metricas`. Para repetir un criterio, usar su `.verify`. La ejecución aislada completó las propiedades sin contraejemplos.
+
+## Alcanzabilidad y linters
+
+En un entorno temporal fuera del repositorio, con el target `metricas` conectado y Rust 1.100.1, se ejecutaron las 26 pruebas de AC-01 a AC-09, incluidas las 10 de propiedades. Se corrigieron siete llamadas a `unwrap()` señaladas por Clippy mediante mensajes explícitos en `expect()`. Las expectativas de los criterios se conservaron.
+
+| Comprobación | Resultado |
+|---|---|
+| `cargo test --offline --locked --test metricas` | 26 pasaron, 0 fallaron, 0 omitidas y 0 filtradas |
+| `cargo clippy --offline --locked --all-targets -- -D warnings` | Pasó con `unwrap_used = "deny"` y el `clippy.toml` de dominio |
+| `rustfmt --check --edition 2024 --config-path rustfmt.toml tests/acceptance/metricas/resumen.rs tests/acceptance/metricas/propiedades.rs` | Pasó con la configuración del repositorio |
+
+La ejecución contra la implementación final queda pendiente de que se conecte el target en el repositorio.
 
 ## Inventario y resultado RED
 

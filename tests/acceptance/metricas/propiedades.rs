@@ -20,14 +20,16 @@ fn comprobar_redondeo(c: Cifras, valores: &[i64]) -> Result<(), TestCaseError> {
         prop_assert_eq!(representado.signum(), suma.signum());
     }
     prop_assert_eq!(c.cantidad, valores.len());
-    prop_assert_eq!(
-        c.minimo.valor(),
-        *valores.iter().min().unwrap() as f64 / MILLON
-    );
-    prop_assert_eq!(
-        c.maximo.valor(),
-        *valores.iter().max().unwrap() as f64 / MILLON
-    );
+    let minimo = valores
+        .iter()
+        .min()
+        .expect("se requiere al menos una lectura");
+    let maximo = valores
+        .iter()
+        .max()
+        .expect("se requiere al menos una lectura");
+    prop_assert_eq!(c.minimo.valor(), *minimo as f64 / MILLON);
+    prop_assert_eq!(c.maximo.valor(), *maximo as f64 / MILLON);
     Ok(())
 }
 

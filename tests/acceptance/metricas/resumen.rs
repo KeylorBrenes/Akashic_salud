@@ -6,13 +6,13 @@ use std::{collections::BTreeSet, num::NonZeroUsize};
 mod propiedades;
 
 fn fecha(mes: u32, dia: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, mes, dia).unwrap()
+    NaiveDate::from_ymd_opt(2026, mes, dia).expect("la fecha de prueba debe ser válida")
 }
 
 fn medida(dia: NaiveDate, valor: f64) -> Medida {
     Medida {
         dia,
-        valor: Valor::nuevo(valor).unwrap(),
+        valor: Valor::nuevo(valor).expect("la lectura de prueba debe ser válida"),
     }
 }
 
@@ -25,11 +25,11 @@ fn resumen(
     minimo: usize,
 ) -> Resumen {
     resumir(
-        &Periodo::entre(desde, hasta).unwrap(),
+        &Periodo::entre(desde, hasta).expect("el período de prueba debe ser válido"),
         hoy,
         datos,
         &parciales.iter().copied().collect::<BTreeSet<_>>(),
-        NonZeroUsize::new(minimo).unwrap(),
+        NonZeroUsize::new(minimo).expect("el mínimo de prueba debe ser positivo"),
     )
 }
 
@@ -303,7 +303,13 @@ fn comprobar_dias(r: &Resumen, esperado: &[(NaiveDate, Option<f64>, EstadoDia)])
     for (dia, &(fecha, valor, estado)) in r.dias.iter().zip(esperado) {
         assert_eq!((dia.dia, dia.estado), (fecha, estado));
         match valor {
-            Some(v) => cifras(dia.cifras.unwrap(), v, v, v, 1),
+            Some(v) => cifras(
+                dia.cifras.expect("el día con lecturas debe tener cifras"),
+                v,
+                v,
+                v,
+                1,
+            ),
             None => assert_eq!(dia.cifras, None),
         }
     }
