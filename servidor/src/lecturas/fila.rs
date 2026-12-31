@@ -1,5 +1,3 @@
-#[cfg(test)]
-mod pruebas;
 use chrono::{DateTime, FixedOffset, Utc};
 use dominio::fuentes::{Dispositivo, Medicion, Momento, Periodo, TipoActividad};
 use dominio::lecturas::{Campo, Clave, Contenido, Registro};
@@ -175,3 +173,6 @@ impl Fila {
         }
     }
 }
+
+#[cfg(test)]
+mod pruebas;

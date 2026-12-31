@@ -1,5 +1,3 @@
-#[cfg(test)]
-mod pruebas;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -111,3 +109,6 @@ async fn escribir(
     ).execute(conexion).await?;
     Ok(())
 }
+
+#[cfg(test)]
+mod pruebas;

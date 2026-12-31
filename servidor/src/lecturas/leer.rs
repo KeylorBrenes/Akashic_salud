@@ -1,5 +1,3 @@
-#[cfg(test)]
-mod pruebas;
 use chrono::SubsecRound;
 use dominio::fuentes::{
     Actividad, Cantidad, Dato, DatoInvalido, Lectura, Medicion, Momento, Periodo, Resumen, Senal,
@@ -135,3 +133,6 @@ fn resumen(cifras: &[(Registro, Origen)]) -> Result<Resumen, ErrorLecturas> {
     }
     Ok(resumen)
 }
+
+#[cfg(test)]
+mod pruebas;
