@@ -39,7 +39,8 @@ pub enum ErrorLecturas {
 pub struct Guardado { pub nuevas: usize, pub corregidas: usize, pub repetidas: usize }
 ```
 
-`BaseDeDatos::nueva(opciones, plazo)` ya existe en `servidor::base::base_de_datos` y aplica las migraciones sola.
+Ya existe en `servidor::base::base_de_datos`, y aplica las migraciones sola en el primer uso:
+`pub fn nueva(opciones: PgConnectOptions, plazo: Duration) -> BaseDeDatos` (no es `async` ni devuelve `Result`).
 
 ### Reglas
 1. **Identidad:** dispositivo (nombre exacto), señal e instante de inicio. La diferencia horaria no cuenta: `08:00-06:00` y `14:00Z` son el mismo instante. El fin de un período no cuenta.
@@ -52,7 +53,7 @@ pub struct Guardado { pub nuevas: usize, pub corregidas: usize, pub repetidas: u
 8. **Todo o nada:** una transacción por archivo. Si falla, o se cancela, no queda nada. Una señal no admitida o un período vacío se detectan antes de tocar la base; si hay varios, se informa el primero del lote.
 9. **Lote vacío:** `Ok` con ceros.
 10. **A la vez:** los guardados se hacen de uno en uno, también entre procesos. Quien espera más de 10 segundos recibe `ErrorLecturas::Base` y puede repetir.
-11. Ningún `Display` lleva valores, nombres de archivo ni de dispositivo.
+11. Ningún `Display` lleva valores, nombres de archivo ni de dispositivo, tampoco si los trae el mensaje de la base: la causa queda en `source()`.
 12. `hasta <= desde` → lista vacía.
 
 ### Tabla `lecturas`
