@@ -21,7 +21,7 @@ Salud es el segundo de los tres servicios de Akashic. El dueño ya escribió la 
 | API | Axum + Tokio, con OpenAPI generado por utoipa | Recomendación |
 | Acceso a datos | SQLx, con consultas revisadas al compilar. Los metadatos de `.sqlx/` van a git: es un archivo por consulta, así que dos historias no chocan | Recomendación |
 | Lectura de archivos | `csv` y `fitparser` | Recomendación |
-| Google Drive | `reqwest` y `gcp_auth` | Recomendación; la comprueba SP-001 |
+| Google Drive | `reqwest` y `gcp_auth` | Recomendación; comprobada por SP-001 (ADR-002) |
 | Fechas | `chrono`, con seis horas fijas de diferencia. Sin `chrono-tz`: el país no cambia la hora desde 1992 | Recomendación; dueño (EN-005, D-03, 2026-12-26) |
 | Documentos | En disco, por huella SHA-256, igual que Finanzas | Recomendación |
 | Organización | Tres paquetes: `dominio`, `fuentes` y `servidor`, y dentro de cada uno una carpeta por carril | Tres paquetes, propuesta del dueño; los carriles, recomendación para trabajar en paralelo |
