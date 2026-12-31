@@ -12,34 +12,6 @@ use std::{
 
 const CAMPOS: &str = "id,name,parents,size,sha256Checksum,createdTime,modifiedTime,trashed,mimeType,capabilities(canEdit)";
 const PAGINAS: usize = 1000;
-const MOTIVOS: &[&str] = &[
-    "authError",
-    "forbidden",
-    "notFound",
-    "invalid",
-    "invalidParameter",
-    "badRequest",
-    "rateLimitExceeded",
-    "userRateLimitExceeded",
-    "dailyLimitExceeded",
-    "backendError",
-    "internalError",
-    "insufficientPermissions",
-    "accessNotConfigured",
-    "cannotDownloadFile",
-    "fileNotDownloadable",
-    "downloadQuotaExceeded",
-    "invalidPageToken",
-    "required",
-    "UNAUTHENTICATED",
-    "PERMISSION_DENIED",
-    "NOT_FOUND",
-    "INVALID_ARGUMENT",
-    "RESOURCE_EXHAUSTED",
-    "INTERNAL",
-    "UNAVAILABLE",
-    "FAILED_PRECONDITION",
-];
 
 #[derive(Debug, thiserror::Error)]
 pub enum ErrorDrive {
@@ -53,6 +25,10 @@ pub enum ErrorDrive {
     Incompleta,
     #[error("fallo al guardar la muestra")]
     Archivo,
+    #[error("falta la clave o no se entiende")]
+    Clave,
+    #[error("no se obtuvo acceso con la credencial")]
+    Credencial,
 }
 
 pub struct Drive {
@@ -119,13 +95,10 @@ impl Drive {
         let codigo = respuesta.status().as_u16();
         let cuerpo = respuesta.json::<serde_json::Value>().await.ok();
         let razon = cuerpo.as_ref().and_then(|v| {
-            ["/error/errors/0/reason", "/error/status"]
-                .into_iter()
-                .find_map(|campo| {
-                    v.pointer(campo)
-                        .and_then(|dato| dato.as_str())
-                        .filter(|r| MOTIVOS.contains(r))
-                })
+            v.pointer("/error/errors/0/reason")
+                .or_else(|| v.pointer("/error/status"))
+                .and_then(|dato| dato.as_str())
+                .filter(|razon| motivo_valido(razon))
         });
         Err(ErrorDrive::Rechazo {
             codigo,
@@ -276,10 +249,11 @@ impl Drive {
         ) else {
             return Ok(None);
         };
-        let dir = raiz.join(carpeta);
+        let dir = raiz.join(carpeta.replace(':', "-"));
         crear_carpeta(raiz)?;
         crear_carpeta(&dir)?;
-        let destino = dir.join(&archivo.name);
+        let nombre = archivo.name.replace(':', "-");
+        let destino = dir.join(&nombre);
         match fs::symlink_metadata(&destino) {
             Ok(meta) if meta.is_file() => {
                 let mut existente =
@@ -300,7 +274,12 @@ impl Drive {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(_) => return Err(ErrorDrive::Archivo),
         }
-        let parcial = dir.join(format!("{}.parcial", archivo.name));
+        let parcial = dir.join(format!("{nombre}.parcial"));
+        match fs::remove_file(&parcial) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => return Err(ErrorDrive::Archivo),
+        }
         let salida = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -342,6 +321,10 @@ impl Drive {
     }
 }
 
+fn motivo_valido(razon: &str) -> bool {
+    (1..=64).contains(&razon.len()) && razon.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_')
+}
+
 fn coincide(hash: Sha256, huella: &str) -> bool {
     use std::fmt::Write as _;
     let mut hexadecimal = String::with_capacity(64);
@@ -369,5 +352,25 @@ fn crear_carpeta(ruta: &Path) -> Result<(), ErrorDrive> {
             Ok(())
         }
         Err(_) => Err(ErrorDrive::Archivo),
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::motivo_valido;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn el_motivo_admite_solo_letras_ascii_y_guion_bajo(
+            valido in "[A-Za-z_]{1,64}",
+            invalido in "[0-9 .á]",
+        ) {
+            prop_assert!(motivo_valido(&valido));
+            let con_caracter_invalido = format!("{invalido}{valido}");
+            prop_assert!(!motivo_valido(&con_caracter_invalido));
+            prop_assert!(!motivo_valido(""));
+            prop_assert!(!motivo_valido(&"A".repeat(65)));
+        }
     }
 }

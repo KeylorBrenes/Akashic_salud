@@ -97,6 +97,7 @@ async fn errores_http_con_motivo_y_sin_datos_de_la_peticion() {
     for (codigo, motivo) in [
         (401, "authError"),
         (403, "forbidden"),
+        (403, "insufficientFilePermissions"),
         (404, "notFound"),
         (400, "invalid"),
         (429, "rateLimitExceeded"),
@@ -111,7 +112,7 @@ async fn errores_http_con_motivo_y_sin_datos_de_la_peticion() {
                 let cuerpo = match codigo {
                     500 => json!({"error":{"status":motivo}}).to_string(),
                     200 | 502 => "respuesta inventada".into(),
-                    418 => json!({"error":{"errors":[{"reason":"nombrePrivado"}]}}).to_string(),
+                    418 => json!({"error":{"errors":[{"reason":"nombre-privado"}],"status":"INVALID_ARGUMENT"}}).to_string(),
                     _ => json!({"error":{"errors":[{"reason":motivo}],"message":"nombre-privado"}})
                         .to_string(),
                 };
@@ -184,9 +185,11 @@ async fn descarga_verifica_los_bytes_y_conserva_destinos_existentes() {
     let mut archivo: Archivo = serde_json::from_value(json!({
         "id":"uno","name":"prueba 2001 07:30.csv","size":CUERPO.len().to_string(),"sha256Checksum":huella,
     })).expect("archivo");
-    let destino = raiz.join("inventada").join(&archivo.name);
+    let carpeta = "inventada:2001";
+    let directorio = raiz.join("inventada-2001");
+    let destino = directorio.join("prueba 2001 07-30.csv");
     let descarga = drive
-        .descargar(&archivo, "inventada", &raiz)
+        .descargar(&archivo, carpeta, &raiz)
         .await
         .expect("descarga");
     assert_eq!(descarga, Some(CUERPO.len() as u64));
@@ -200,7 +203,7 @@ async fn descarga_verifica_los_bytes_y_conserva_destinos_existentes() {
         0o600
     );
     assert_eq!(
-        fs::metadata(raiz.join("inventada"))
+        fs::metadata(&directorio)
             .expect("carpeta")
             .permissions()
             .mode()
@@ -209,7 +212,7 @@ async fn descarga_verifica_los_bytes_y_conserva_destinos_existentes() {
     );
     assert_eq!(
         drive
-            .descargar(&archivo, "inventada", &raiz)
+            .descargar(&archivo, carpeta, &raiz)
             .await
             .expect("existente"),
         descarga
@@ -217,7 +220,7 @@ async fn descarga_verifica_los_bytes_y_conserva_destinos_existentes() {
     fs::write(&destino, "otro contenido").expect("contenido distinto");
     assert_eq!(
         drive
-            .descargar(&archivo, "inventada", &raiz)
+            .descargar(&archivo, carpeta, &raiz)
             .await
             .expect("distinto"),
         None
@@ -226,9 +229,12 @@ async fn descarga_verifica_los_bytes_y_conserva_destinos_existentes() {
         fs::read_to_string(&destino).expect("contenido"),
         "otro contenido"
     );
-    archivo.name = "..".into();
+    let nombre_invalido = Archivo {
+        name: "..".into(),
+        ..archivo.clone()
+    };
     assert!(matches!(
-        drive.descargar(&archivo, "inventada", &raiz).await,
+        drive.descargar(&nombre_invalido, "inventada", &raiz).await,
         Err(ErrorDrive::Archivo)
     ));
     assert!(matches!(
@@ -236,8 +242,20 @@ async fn descarga_verifica_los_bytes_y_conserva_destinos_existentes() {
         Err(ErrorDrive::Archivo)
     ));
     assert_eq!(peticiones.load(Ordering::Relaxed), 1);
+    fs::remove_file(&destino).expect("eliminar la muestra publicada");
+    let parcial = directorio.join("prueba 2001 07-30.csv.parcial");
+    fs::write(&parcial, "descarga interrumpida").expect("parcial anterior");
+    assert_eq!(
+        drive
+            .descargar(&archivo, carpeta, &raiz)
+            .await
+            .expect("reanudar"),
+        descarga
+    );
+    assert!(!parcial.exists());
+    assert_eq!(fs::read_to_string(&destino).expect("contenido"), CUERPO);
     for (size, hash) in [
-        ("1".to_string(), huella),
+        ((CUERPO.len() + 1).to_string(), huella),
         (CUERPO.len().to_string(), "incorrecta".into()),
     ] {
         archivo.name = "distinto 2001.csv".into();
