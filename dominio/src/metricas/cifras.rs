@@ -42,6 +42,26 @@ pub struct Cifras {
     pub cantidad: usize,
 }
 
+pub(super) fn calcular(mut valores: impl Iterator<Item = Valor>) -> Option<Cifras> {
+    let primero = valores.next()?;
+    let mut minimo = primero;
+    let mut maximo = primero;
+    let mut suma = i128::from(primero.millonesimas());
+    let mut cantidad = 1;
+    for valor in valores {
+        minimo = minimo.min(valor);
+        maximo = maximo.max(valor);
+        suma += i128::from(valor.millonesimas());
+        cantidad += 1;
+    }
+    Some(Cifras {
+        promedio: Promedio { suma, cantidad },
+        minimo,
+        maximo,
+        cantidad,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

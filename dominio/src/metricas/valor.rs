@@ -36,6 +36,10 @@ impl Valor {
     pub fn valor(&self) -> f64 {
         self.0 as f64 / MILLON
     }
+
+    pub(super) fn millonesimas(self) -> i64 {
+        self.0
+    }
 }
 
 #[cfg(test)]
