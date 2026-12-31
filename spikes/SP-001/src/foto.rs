@@ -26,7 +26,7 @@ pub struct Archivo {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Permisos {
-    pub can_edit: bool,
+    pub can_edit: Option<bool>,
 }
 
 #[derive(Clone, PartialEq, Eq, Deserialize)]
@@ -44,6 +44,13 @@ pub struct Foto {
     pub carpetas: Vec<Archivo>,
     pub archivos: BTreeMap<String, Archivo>,
     pub fuera: usize,
+}
+
+pub fn mismas_carpetas(antes: &[Archivo], despues: &[Archivo]) -> bool {
+    antes.len() == despues.len()
+        && antes
+            .iter()
+            .all(|a| despues.iter().any(|b| a.id == b.id && a.name == b.name))
 }
 
 pub fn patron(nombre: &str) -> String {

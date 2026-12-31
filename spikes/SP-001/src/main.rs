@@ -1,7 +1,7 @@
 use gcp_auth::{CustomServiceAccount, TokenProvider};
 use sonda::{
     drive::{Drive, ErrorDrive},
-    foto::{CARPETA, Foto, aplicar, comparar, elegir, patron},
+    foto::{CARPETA, Foto, aplicar, comparar, elegir, mismas_carpetas, patron},
 };
 use std::{
     collections::BTreeMap,
@@ -46,11 +46,11 @@ async fn main() -> ExitCode {
 }
 
 async fn ejecutar(args: &[&str], clave: &Path) -> Result<bool, ErrorDrive> {
-    let cuenta = CustomServiceAccount::from_file(clave).map_err(|_| ErrorDrive::Archivo)?;
+    let cuenta = CustomServiceAccount::from_file(clave).map_err(|_| ErrorDrive::Clave)?;
     let token = cuenta
         .token(&[PERMISO])
         .await
-        .map_err(|_| ErrorDrive::Red)?;
+        .map_err(|_| ErrorDrive::Credencial)?;
     let drive = Drive::nuevo(BASE.into(), token.as_str().into())?;
     match args {
         ["foto", ruta] => guardar_foto(&drive, ruta).await,
@@ -124,7 +124,11 @@ async fn guardar_foto(drive: &Drive, ruta: &str) -> Result<bool, ErrorDrive> {
         println!(
             "{}: editar={}, archivos={}",
             carpeta.name,
-            carpeta.capabilities.as_ref().is_some_and(|p| p.can_edit),
+            match carpeta.capabilities.as_ref().and_then(|p| p.can_edit) {
+                Some(true) => "true",
+                Some(false) => "false",
+                None => "no se sabe",
+            },
             patrones.values().sum::<usize>()
         );
         for (patron, total) in patrones {
@@ -166,12 +170,7 @@ async fn novedades(drive: &Drive, foto: Foto) -> Result<bool, ErrorDrive> {
             .keys()
             .filter(|id| !aplicada.archivos.contains_key(*id))
             .count();
-    let coincide = diferencias == 0
-        && aplicada.carpetas.len() == listado.carpetas.len()
-        && aplicada
-            .carpetas
-            .iter()
-            .all(|a| listado.carpetas.contains(a));
+    let coincide = diferencias == 0 && mismas_carpetas(&aplicada.carpetas, &listado.carpetas);
     println!(
         "Primera petición: {} páginas, {} cambios",
         primeros.paginas,

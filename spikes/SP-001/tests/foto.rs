@@ -1,5 +1,5 @@
 use proptest::prelude::*;
-use sonda::foto::{Archivo, Cambio, Foto, aplicar, comparar, elegir, patron};
+use sonda::foto::{Archivo, Cambio, Foto, aplicar, comparar, elegir, mismas_carpetas, patron};
 use std::collections::BTreeMap;
 
 fn archivo(id: u8) -> Archivo {
@@ -33,6 +33,19 @@ fn foto(ids: &[u8]) -> Foto {
 }
 
 proptest! {
+    #[test]
+    fn las_carpetas_se_comparan_por_identificador_y_nombre(fecha in any::<String>()) {
+        let antes = foto(&[]).carpetas;
+        let mut despues = antes.clone();
+        despues[0].modified_time = Some(fecha);
+        prop_assert!(mismas_carpetas(&antes, &despues));
+        despues[0].name.push('x');
+        prop_assert!(!mismas_carpetas(&antes, &despues));
+        despues[0].name = antes[0].name.clone();
+        despues[0].id.push('x');
+        prop_assert!(!mismas_carpetas(&antes, &despues));
+    }
+
     #[test]
     fn el_patron_es_idempotente(nombre in any::<String>()) {
         let resultado = patron(&nombre);
@@ -121,4 +134,28 @@ fn muestras_sin_duplicados_con_desempate_y_faltantes() {
         muestras.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(),
         ["1"]
     );
+}
+
+#[test]
+fn comparar_cuenta_las_cuatro_clases_de_cambio() {
+    let mut antes = foto(&[1, 2, 3]);
+    let mut despues = foto(&[2, 4, 5]);
+    antes.archivos.get_mut("1").expect("baja").name = "baja 2001.csv".into();
+    despues.archivos.get_mut("5").expect("alta").name = "alta 2001.csv".into();
+    despues
+        .archivos
+        .get_mut("2")
+        .expect("modificado")
+        .sha256_checksum = Some("otra huella".into());
+    assert_eq!(comparar(&antes, &despues)["carpeta"], [1, 1, 1, 1]);
+}
+
+#[test]
+fn el_mas_grande_se_elige_aunque_su_fecha_sea_intermedia() {
+    let mut foto = foto(&[1, 2, 3]);
+    foto.archivos.get_mut("1").expect("antiguo").modified_time = Some("2001-05-06".into());
+    foto.archivos.get_mut("2").expect("grande").size = Some("20".into());
+    foto.archivos.get_mut("3").expect("nuevo").modified_time = Some("2001-05-08".into());
+    let (muestras, _) = elegir(foto.archivos.values(), &[]);
+    assert!(muestras.iter().any(|a| a.id == "2"));
 }
