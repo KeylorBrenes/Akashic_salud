@@ -64,10 +64,9 @@ async fn previos(
     sqlx::query_as!(
         Fila,
         "
-        SELECT DISTINCT l.dispositivo, l.campo, l.momento, l.desfase_s, l.fin,
-            l.fin_desfase_s, l.valor, l.tipo, l.fecha_archivo
-        FROM lecturas l JOIN UNNEST($1::text[], $2::text[], $3::timestamptz[])
-            AS claves(dispositivo, campo, momento) USING (dispositivo, campo, momento)",
+        SELECT dispositivo, campo, momento, desfase_s, fin, fin_desfase_s, valor, tipo, fecha_archivo
+        FROM lecturas WHERE (dispositivo, campo, momento) IN
+            (SELECT * FROM UNNEST($1::text[], $2::text[], $3::timestamptz[]))",
         &dispositivos as _,
         &campos as _,
         &momentos,

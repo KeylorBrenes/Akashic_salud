@@ -54,8 +54,10 @@ async fn un_fallo_y_una_cancelacion_revierten_el_lote(
         CREATE FUNCTION probar_escritura() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
             IF NEW.momento > 'epoch'::timestamptz THEN
+                IF pg_try_advisory_xact_lock(300003) THEN
+                    RAISE EXCEPTION 'fallo de prueba';
+                END IF;
                 PERFORM pg_advisory_xact_lock(300003);
-                RAISE EXCEPTION 'fallo de prueba';
             END IF;
             RETURN NEW;
         END $$;

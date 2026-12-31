@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT DISTINCT l.dispositivo, l.campo, l.momento, l.desfase_s, l.fin,\n            l.fin_desfase_s, l.valor, l.tipo, l.fecha_archivo\n        FROM lecturas l JOIN UNNEST($1::text[], $2::text[], $3::timestamptz[])\n            AS claves(dispositivo, campo, momento) USING (dispositivo, campo, momento)",
+  "query": "\n        SELECT dispositivo, campo, momento, desfase_s, fin, fin_desfase_s, valor, tipo, fecha_archivo\n        FROM lecturas WHERE (dispositivo, campo, momento) IN\n            (SELECT * FROM UNNEST($1::text[], $2::text[], $3::timestamptz[]))",
   "describe": {
     "columns": [
       {
@@ -122,5 +122,5 @@
       false
     ]
   },
-  "hash": "d817c65e87080b5b26926ce068d95dbb837b74483ba6f7f1ff305771a714582c"
+  "hash": "2acbf364be275854f7ac97e5abe094de3bc6547ecaa52ad4bcea417205cd2359"
 }
