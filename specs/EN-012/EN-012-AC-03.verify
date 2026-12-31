@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+salida=$(cargo test -p dominio --locked --test metricas ac_03_ 2>&1) || { echo "$salida"; exit 1; }
+echo "$salida"
+grep -q 'test result: ok\. [1-9]' <<<"$salida" || { echo "No corrió ninguna prueba ac_03_."; exit 1; }
+cargo metadata --locked --no-deps --format-version 1 | node -e '
+const m = JSON.parse(require("fs").readFileSync(0, "utf8")), path = require("path");
+const ok = m.packages.some((p) => p.name === "dominio" && p.targets.some((t) => t.name === "metricas"
+  && t.kind.includes("test") && path.resolve(t.src_path) === path.join(m.workspace_root, "tests/acceptance/metricas/resumen.rs")));
+if (!ok) { console.error("El [[test]] metricas no apunta a la prueba de aceptación."); process.exit(1); }'
