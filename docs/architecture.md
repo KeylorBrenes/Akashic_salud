@@ -130,6 +130,24 @@ Todos llevan dispositivo, vía y archivo original. Reglas:
 
 **Documentos:** en disco, nombrados por su SHA-256, en la carpeta propia del módulo. El original no se modifica.
 
+## Contrato del formato de Health Sync
+
+Medido en las 119 muestras reales (EN-008). Los nombres de los archivos están en `docs/spikes/SP-001.md`.
+
+**Común a los CSV:** UTF-8 sin BOM, fin de línea LF, sin comillas ni líneas vacías. `Date` es `AAAA.MM.DD HH:MM:SS`, sin zona horaria, y `Time` repite su hora. Las filas van en orden de `Date`, sin repetirse dentro del archivo.
+
+| Señal | Encabezado | Cada fila |
+|---|---|---|
+| Pulso | `Date,Time,Heart rate,Source` | Segundos `00`; entero; `Source` siempre vacío |
+| Pasos | `Date,Time,Steps` | Segundos `00`; entero mayor que cero: un minuto sin pasos no tiene fila |
+| Oxígeno | `Date,Time,Oxygen saturation` | Segundos `00`; **siempre termina en `.0`** (`97.0`) |
+| Sueño | `Date,Time,Duration in seconds,Sleep stage` | Segundos `00`; duración múltiplo de 60; `light`, `deep`, `rem` o `awake` |
+| Actividad, 8 columnas | `Source app,Activity type,Activity name,Date,Time,Elapsed time,Active time,Distance (km)` | Una sola; `Source app` y `Activity name` son el texto `null`; tiempos en segundos; segundos de la hora distintos de `00` |
+| Actividad, 17 columnas | Las 8, más `Calories (kcal),Steps,Average heart rate,Max heart rate,Average speed,Max speed,Main Stroke,Number of strokes,Number of laps` | Una sola; `Main Stroke` vacío; **las dos velocidades dicen `0.0` aunque haya distancia: es un dato ausente** |
+
+- **Sueño:** cada tramo empieza donde termina el anterior, y un hueco separa una noche de otra o de una siesta. El semanal puede llegar hasta el lunes siguiente.
+- **El mismo día es idéntico** en el diario, el semanal y el mensual de pulso, pasos y oxígeno. En sueño, el semanal puede traer un tramo más al principio de la noche, o no traer una noche.
+
 ## Interfaces
 
 - API REST con JSON, bajo `/v1`, y OpenAPI generado. Vivo y listo: `/api/health` y `/api/ready`, como en Finanzas.
@@ -142,7 +160,7 @@ Todos llevan dispositivo, vía y archivo original. Reglas:
 - Un token por aplicación, comparado en tiempo constante. Los permisos llegan con US-096.
 - Los registros del sistema nunca llevan valores de salud, ubicaciones, nombres de archivos médicos ni tokens (EN-007).
 - Secretos solo por variables de entorno o archivos fuera de git: la URL de la base, los tokens y la clave de la cuenta de servicio.
-- El repositorio es público: los datos de ejemplo tienen los valores cambiados (EN-008).
+- El repositorio es público: los datos de ejemplo son inventados, con fechas de 2019 (EN-008).
 
 ## Despliegue y operación
 
@@ -163,7 +181,7 @@ Todos llevan dispositivo, vía y archivo original. Reglas:
 
 1. **El reloj inventado:** en las pruebas hay una marca ficticia, con otro formato, unidades y zona horaria. Se conecta sin tocar `dominio` ni la API (EN-006).
 2. **Las mismas pruebas para todo traductor:** unidades y horas correctas, repetir no duplica, lo ausente no se inventa.
-3. **Los casos raros reales**, como archivos de ejemplo (EN-008).
+3. **Los casos raros reales**, como archivos de ejemplo inventados: `fuentes/tests/ejemplos/`, y `catalogo.json` dice qué archivo muestra cada uno (EN-008).
 
 ## ADR relacionados
 | ID | Decisión | Estado |
