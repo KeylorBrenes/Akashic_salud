@@ -8,11 +8,11 @@ pub struct Valor(i64);
 /// Motivo por el que una lectura no se puede guardar como valor exacto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ValorInvalido {
-    #[error("La lectura no es un número finito")]
+    #[error("la lectura no es un número finito")]
     NoEsNumero,
-    #[error("La lectura está fuera del rango permitido")]
+    #[error("la lectura está fuera del rango permitido")]
     FueraDeRango,
-    #[error("La lectura tiene más de seis decimales")]
+    #[error("la lectura tiene más de seis decimales")]
     DemasiadosDecimales,
 }
 
