@@ -1,0 +1,6 @@
+Cargo.lock
+.sqlx/**
+migrations/*_lecturas_tabla.sql
+servidor/Cargo.toml
+servidor/src/lib.rs
+servidor/src/lecturas/**
