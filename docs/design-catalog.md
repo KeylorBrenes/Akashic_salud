@@ -22,6 +22,11 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Promedio, mínimo, máximo y cantidad salen solo de `dominio::metricas::resumir`. La sección le dice qué días son parciales y cuántas lecturas pide su métrica | `dominio/src/metricas/` | La pantalla, los resúmenes y la IA dicen el mismo número (R2, R15): US-003, US-143 y toda métrica del backlog | EN-012 |
 | Las cifras se calculan con enteros (`Valor` guarda millonésimas) y solo se redondea al entregar, con `Promedio::entregado()` | `metricas/valor.rs`, `metricas/cifras.rs` | Decisión del dueño (EN-012, D-03): el error no se acumula y el orden de las lecturas no cambia el resultado | EN-012 |
 | Un `Promedio` no se construye fuera de su módulo ni se convierte en `Valor` | `metricas/cifras.rs` | Un promedio no se vuelve a promediar | EN-012 |
+| Las lecturas del reloj se guardan solo con `servidor::lecturas::guardar` y se leen con `guardadas`. Ningún carril escribe la tabla `lecturas` | `servidor/src/lecturas/` | Todo o nada por archivo, y un dato una sola vez | EN-003 |
+| La regla de qué dato gana es pura y vive en `dominio::lecturas::fusionar`: recibe lo guardado y lo entrante, y responde qué escribir y cuánto fue nuevo, corregido o repetido | `dominio/src/lecturas/` | Se prueba sin base, con cualquier orden de archivos | EN-003 |
+| Una fila por cifra de actividad, cada una con la fecha de su archivo | tabla `lecturas`, `Campo` | Con una sola fecha por actividad, el resultado dependería del orden de llegada. Una cifra nueva no pide otra columna: suma su valor de `campo` | EN-003 |
+| Un turno para guardar: `pg_advisory_xact_lock` dentro de la transacción, con `lock_timeout` de 10 s. Lo previo se lee **después** de tener el turno | `lecturas/guardar.rs` | La carga automática y la manual pueden coincidir, y la regla lee, decide y escribe | EN-003 |
+| Escribir muchas filas con un solo `INSERT … SELECT FROM UNNEST(…) ON CONFLICT` | `lecturas/guardar.rs` | Un mes de pulso son unas 8.000 filas | EN-003 |
 
 ## Decidido no usar
 | Patrón o abstracción | Razón | Señal que haría reconsiderarlo | Desde |
@@ -42,6 +47,9 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Una biblioteca de decimales | Los enteros bastan para sumar y redondear | Una métrica que necesite más de seis decimales | EN-012 |
 | Trait `Metrica` o un catálogo de métricas | Nadie lo entrega todavía | US-143, que las publica | EN-012 |
 | Impedir con el linter que una sección promedie por su cuenta | Bloquearía usos válidos, como reducir los puntos de una gráfica | Que aparezca un segundo cálculo de cifras | EN-012 |
+| Una tabla por señal o columnas por cifra de actividad | Una sola regla y una sola escritura para todas | Una consulta que no llegue a los 300 ms | EN-003 |
+| Reintentar un guardado que falla | Repetirlo es seguro: lo decide quien llama | — | EN-003 |
+| Guardar el valor reemplazado | El original lo conserva EN-002; el historial es de EN-014 | — | EN-003 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
 - **Configuración:** solo por variables de entorno, con una función pura de búsqueda (`Configuracion::desde`). Un error nombra la variable y nunca guarda la causa ni el valor. Se lee antes de iniciar los registros, para que nada de una configuración inválida llegue a ellos. Una opción de `DATABASE_URL` que el cliente ignoraría impide arrancar; una prueba compara la lista de opciones con el aviso del propio cliente y falla si cambia al actualizar `sqlx`.
@@ -54,7 +62,10 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 - **Tiempo:** los plazos llegan por el constructor, y ninguna prueba espera tiempo real, salvo la de la sesión abandonada, que depende del límite de PostgreSQL (500 ms).
 - **Pruebas de concurrencia:** toda espera lleva un límite en tiempo real (`con_limite`), para que una rotura falle y no se cuelgue. Con el reloj en pausa, un límite de Tokio saltaría antes de tiempo.
 - **Pruebas con base real:** `ci/postgres.sh` levanta el contenedor compartido y es el único que conoce su imagen y puerto. En Rust, `#[sqlx::test]` crea la base de cada prueba; en aceptación, `support/base-de-datos.ts`.
-- **Consultas `query!`:** todavía no hay. La primera instala `sqlx-cli` (la misma versión que `sqlx`), genera `.sqlx/` con `cargo sqlx prepare --workspace` y lo sube a git. `SQLX_OFFLINE` ya está puesto.
+- **Consultas `query!`:** con `sqlx-cli` de la misma versión que `sqlx`. Tras cambiar una: base temporal con las migraciones, `cargo sqlx prepare --workspace` y `.sqlx/` a git. `SQLX_OFFLINE` ya está puesto.
+- **Precisión del tiempo:** el microsegundo, que es la de PostgreSQL. Se trunca con `trunc_subsecs(6)`, una vez, antes de comparar. El cliente trunca hacia el año 2000, así que las fechas anteriores se notan: una prueba de límites usa una.
+- **Errores de la base en datos de salud:** `ErrorLecturas::Base` tiene un `Display` fijo y la causa en `source()`, porque un mensaje de PostgreSQL puede citar un valor. Nunca se registra con `Debug`.
+- **Pruebas en archivo aparte:** `#[cfg(test)] mod pruebas;` va al final del archivo. Al principio, el guard cuenta todo el código que sigue como pruebas (EN-003).
 - **`Migrator::run_direct`:** función oculta de `sqlx`, porque con `run` la ruta no compila. Se revisa al actualizar `sqlx`.
 
 ## Reglas de nivel 1 que cubre la CI

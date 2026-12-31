@@ -121,6 +121,7 @@ ADR-001 está aceptado desde el PR de la incepción.
 - Aprobación de tareas verificadas: el merge del PR con el informe del verificador publicado.
 - Prueba manual: `aes-probe.sh` contra la API. Puerto por defecto 5090 (`AES_PORT_5090`); Finanzas usa el 5080.
 - RED: `ci/red-check.mjs` sobre el informe JSON de Playwright.
+- Pruebas reservadas (T3): una parte de los casos de las pasadas independientes, en `.aes/items/<ID>/reservadas/` (no versionado). No se nombran a QA ni al programador; las corre el verificador (EN-003, D-08). Brecha: un rol local podría leer esa carpeta.
 - Comandos de verificación por ítem: `specs/<ID>/*.verify`.
 - Entorno: `bash .claude/scripts/aes-doctor.sh`.
 
