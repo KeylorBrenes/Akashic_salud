@@ -59,8 +59,8 @@ La ruta de la clave llega en `SALUD_DRIVE_CLAVE`.
 
 | Orden | Qué hace | Qué imprime |
 |---|---|---|
-| `sonda foto <archivo>` | Pide la marca **antes** de listar. Lista las carpetas compartidas y sus archivos. Guarda la foto en JSON; si el destino existe, no lo pisa | Por carpeta: nombre, si la cuenta puede editarla, total de archivos y total por patrón. Aparte, cuántos elementos ve fuera de esas carpetas |
-| `sonda novedades <archivo>` | Pide dos veces los cambios desde la marca de la foto. Aplica los primeros a la foto y compara el resultado con un listado nuevo | Páginas y cambios; nuevos, quitados, modificados con el mismo identificador y **reemplazados** (mismo nombre y carpeta, otro identificador), por carpeta; si las dos peticiones coinciden; si la foto con cambios es igual al listado, y cuántos archivos difieren |
+| `sonda foto <archivo>` | Pide la marca **antes** de listar. Lista las carpetas compartidas y sus archivos. Guarda la foto en JSON; si el destino existe, no lo pisa | Por carpeta: nombre, si la cuenta puede editarla ("no se sabe" si Drive no lo dice), total de archivos y total por patrón. Aparte, cuántos elementos ve fuera de esas carpetas |
+| `sonda novedades <archivo>` | Pide dos veces los cambios desde la marca de la foto. Aplica los primeros a la foto y compara el resultado con un listado nuevo | Páginas y cambios; nuevos, quitados, modificados con el mismo identificador y **reemplazados** (mismo nombre y carpeta, otro identificador), por carpeta; si las dos peticiones coinciden; si la foto con cambios es igual al listado, y cuántos archivos difieren. De las carpetas se comparan solo el identificador y el nombre: su fecha cambia al cambiar su contenido |
 | `sonda muestras <archivo> <carpeta> [<lista>]` | Elige muestras de la foto y las descarga en `<carpeta>/<carpeta de Drive>/<nombre>`. `<lista>` es un texto con un nombre exacto por línea, para añadir casos raros | Por carpeta: descargadas, bytes y cuántas coinciden en tamaño y huella. Cuántos nombres de la lista no aparecieron |
 | `sonda rechazos` | Provoca cada rechazo, siempre leyendo: token inventado, identificador inexistente, marca inválida y página inválida | Código HTTP y `reason` de cada uno |
 
@@ -80,8 +80,8 @@ Termina con código 0 si todo salió bien; con 1 si hubo un error o algo no coin
 - Se siguen páginas hasta un máximo de 1.000 por consulta. Pasarlo, o recibir el mismo `nextPageToken` que se envió, es un error y no un ciclo sin fin.
 
 ### Errores
-`ErrorDrive` con `thiserror`: `Rechazo { codigo, razon }`, `Red`, `Respuesta` (cuerpo inesperado) e `Incompleta`.
-- `razon` es `error.errors[0].reason` o, si falta, `error.status`; si el cuerpo no es JSON, "sin motivo".
+`ErrorDrive` con `thiserror`: `Rechazo { codigo, razon }`, `Red`, `Respuesta` (cuerpo inesperado), `Incompleta`, `Archivo` (disco), `Clave` (falta o no se entiende) y `Credencial` (no se obtuvo el acceso con esa clave; no distingue el motivo).
+- `razon` es `error.errors[0].reason` o, si falta, `error.status`. Se muestra si tiene de 1 a 64 letras ASCII o `_`; si no, o si el cuerpo no es JSON, "sin motivo". No hay una lista de motivos conocidos: escondería los que el Spike busca.
 - **Ningún error, ni su `Debug`, muestra la URL, el token, el identificador, el nombre del archivo ni el cuerpo.** `reqwest::Error` incluye la URL: se convierte con `without_url()` o se descarta.
 
 ### Funciones puras (`foto.rs`)
@@ -91,8 +91,10 @@ Termina con código 0 si todo salió bien; con 1 si hubo un error o algo no coin
 - **`elegir(archivos, lista)`**: de cada patrón, el más antiguo y el más nuevo por `modifiedTime`, y el más pequeño y el más grande por `size`; más los de la lista. Sin repetir. En un empate, el de menor `id`.
 
 ### Descarga
-- El nombre de Drive no es de fiar: si contiene `/`, `\`, un carácter de control, o es `.`, `..` o vacío, se rechaza esa muestra. Vale igual para el nombre de la carpeta. Los dos puntos sí valen.
-- Se escribe en `<nombre>.parcial` y se renombra solo si coinciden el tamaño y la huella. Si no, se borra el parcial y se cuenta como diferente.
+- El nombre de Drive no es de fiar: si contiene `/`, `\`, un carácter de control, o es `.`, `..` o vacío, se rechaza esa muestra. Vale igual para el nombre de la carpeta.
+- Los dos puntos se guardan como `-`, también en la carpeta: hay discos que no los admiten (NTFS). Las lecturas de la lista y el patrón usan el nombre original.
+- Se escribe en `<nombre>.parcial` y se publica solo si coinciden el tamaño y la huella, sin pisar un destino que ya exista. Si no, se borra el parcial y se cuenta como diferente. Un parcial de una ejecución interrumpida se borra antes de empezar.
+- Limitación aceptada: con dos archivos del mismo nombre en una carpeta se guarda uno y el otro cuenta como diferente. En el Drive real no hay ninguno (2026-12-30).
 - Si el destino ya existe con la misma huella, se cuenta como descargado y no se vuelve a pedir. Si es distinto, no se pisa y se cuenta como diferente.
 - Los archivos y la foto se crean con permiso `600`; las carpetas, con `700`.
 - Si una muestra falla, las demás siguen.
@@ -114,10 +116,11 @@ Ninguna: el producto no usa este paquete.
 |---|---|
 | `patron` | `proptest`: nunca falla, no deja dígitos distintos de `9` y aplicarla dos veces da lo mismo. Ejemplos: diario, semanal, mensual, sueño con hora y actividad |
 | `aplicar` y `comparar` | `proptest`: para dos fotos cualesquiera A y B, aplicar a A los cambios que llevan a B da B; aplicarlos dos veces, también. Reemplazo, nombre repetido, papelera y carpeta desconocida |
-| `elegir` | Un solo archivo sale una vez; empates; un nombre de la lista que no existe |
+| `comparar` | Un caso por cada total: nuevo, quitado, modificado solo en la huella y reemplazado |
+| `elegir` | Un solo archivo sale una vez; empates; un nombre de la lista que no existe; el más grande sale aunque no sea el más nuevo ni el más antiguo |
 | Listar | Dos páginas; `incompleteSearch`; el mismo `nextPageToken` repetido; `size` ausente |
 | Cambios | Una página vacía con siguiente; `removed` sin `file`; la marca nueva solo en la última |
-| Descargar | Correcta; huella distinta; tamaño distinto; corte a la mitad; nombre con `..`; destino que ya existe, igual y distinto |
+| Descargar | Correcta; nombre con dos puntos; un parcial que ya estaba; huella distinta; tamaño distinto con la huella correcta; corte a la mitad; nombre con `..`; destino que ya existe, igual y distinto |
 | Rechazos | 401, 403, 404, 400, 429 y 500 con su motivo; cuerpo que no es JSON; 200 con cuerpo inesperado |
 | Errores | Ni `Display` ni `Debug` contienen el token, el identificador, el nombre o la dirección, también con el servidor apagado |
 
