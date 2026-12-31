@@ -17,7 +17,9 @@ const PERMISO: &str = "https://www.googleapis.com/auth/drive.readonly";
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
-    let argumentos: Vec<_> = env::args().skip(1).collect();
+    let mut argumentos = env::args();
+    let _programa = argumentos.next();
+    let argumentos: Vec<_> = argumentos.collect();
     let args: Vec<_> = argumentos.iter().map(String::as_str).collect();
     if !matches!(
         args.as_slice(),
