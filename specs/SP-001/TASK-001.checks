@@ -1,0 +1,3 @@
+cargo fmt --manifest-path spikes/SP-001/Cargo.toml --check
+cargo clippy --manifest-path spikes/SP-001/Cargo.toml --all-targets --locked -- -D warnings
+cargo test --manifest-path spikes/SP-001/Cargo.toml --locked
