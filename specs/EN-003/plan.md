@@ -27,6 +27,8 @@ pub struct Origen { pub via: String, pub archivo: String, pub fecha: Momento }
 pub enum ErrorLecturas {
     /// Hoy, solo Senal::Sueno (llega con EN-004). También al leer.
     SenalNoAdmitida(Senal),
+    /// Un período que queda vacío al truncarlo (regla 2).
+    DatoInvalido(DatoInvalido),
     Base(ErrorBase),
     /// La base tiene algo que Salud no pudo escribir.
     Corrupta(&'static str),
@@ -41,13 +43,13 @@ pub struct Guardado { pub nuevas: usize, pub corregidas: usize, pub repetidas: u
 
 ### Reglas
 1. **Identidad:** dispositivo (nombre exacto), señal e instante de inicio. La diferencia horaria no cuenta: `08:00-06:00` y `14:00Z` son el mismo instante. El fin de un período no cuenta.
-2. **Precisión:** el microsegundo. Los instantes se truncan hacia el pasado antes de comparar y de guardar. Un período que así queda vacío hace fallar el archivo entero.
+2. **Precisión:** el microsegundo. Los instantes se truncan hacia el pasado antes de comparar y de guardar. Un período que así queda vacío rechaza el archivo entero con `DatoInvalido(PeriodoInvertido)`, aunque el archivo sea más viejo que lo guardado.
 3. **Quién gana:** el dato entrante reemplaza al guardado si su `fecha` es igual o posterior. Si es anterior, no cambia nada.
 4. **Un dato repetido en un archivo más reciente** toma la fecha y el origen de ese archivo, aunque el valor sea igual. Con la misma fecha y el mismo contenido, no se escribe nada.
-5. **Actividad:** tipo y fin van juntos y siguen la regla 3. Cada cifra del resumen la sigue **por separado**, con su propia fecha. Una cifra ausente nunca reemplaza a una presente; un archivo más viejo sí completa una que falta. El origen que se devuelve es el del tipo y el fin.
+5. **Actividad:** tipo y fin van juntos y siguen la regla 3. Cada cifra del resumen la sigue **por separado**, con su propia fecha. Una cifra ausente nunca reemplaza a una presente; un archivo más viejo sí completa una que falta. El origen que se devuelve es el del tipo y el fin. La fecha de un origen se devuelve en UTC.
 6. **Repetidos dentro de un lote:** se aplican en orden; con la misma fecha, vale el último.
 7. **Conteo:** `nuevas + corregidas + repetidas == lote.lecturas.len()`. Por cada dato distinto se compara lo guardado antes y después del archivo: no estaba → nueva; cambió lo que se lee (valor, fin, tipo, una cifra o la diferencia horaria) → corregida; si no → repetida. Las demás apariciones del mismo dato en el lote son repetidas.
-8. **Todo o nada:** una transacción por archivo. Si falla, o se cancela, no queda nada. Una señal no admitida se detecta antes de tocar la base.
+8. **Todo o nada:** una transacción por archivo. Si falla, o se cancela, no queda nada. Una señal no admitida o un período vacío se detectan antes de tocar la base; si hay varios, se informa el primero del lote.
 9. **Lote vacío:** `Ok` con ceros.
 10. **A la vez:** los guardados se hacen de uno en uno, también entre procesos. Quien espera más de 10 segundos recibe `ErrorLecturas::Base` y puede repetir.
 11. Ningún `Display` lleva valores, nombres de archivo ni de dispositivo.
@@ -98,3 +100,4 @@ La regla en `dominio/src/lecturas/`, la primera migración y `servidor/src/lectu
 - **P3 (fuzzing):** no aplica: no hay lector de archivos.
 - **Mutación tras GREEN:** `>=` por `>` y por `<=` en la regla 3; no anotar la fecha de un repetido; una sola fecha por actividad; quitar la transacción; quitar el turno.
 - **Pruebas reservadas (T3, D-08):** variantes de AC-03, AC-04 y AC-06 con otros datos. Las corre el verificador en una copia desechable; no están en el repositorio.
+- **Pasadas independientes:** 8, 6 y 7 casos (Claude Sonnet 5.6, esfuerzo medio), sin contradicciones: 16 van a la prueba de QA y 5 quedan reservados. El caso del período vacío en un archivo más viejo precisó las reglas 2 y 8.
