@@ -274,7 +274,7 @@ Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`)
   Severidad Menor: hoy ninguna ruta usa `conexiones` y ningún criterio aceptado se rompe.
 - CH-001: Sin carril. T0, cerrado sin código: lo resolvió AES 2.26.0. La CI guarda su propia copia de cada imagen de `ci/aes-images.txt` en `ghcr.io` (`ci/aes-images.sh`), la refresca cada lunes y, si faltara, prueba Amazon, la copia de Google y, como último recurso, Docker Hub. Comprobado en las corridas 52062743071 y 52062923808 (`from CI's own copy`) y en el refresco 52377623398. Origen: EN-005. El 2026-12-26, `public.ecr.aws` negó tres veces la descarga (`Data limit exceeded`; corridas 51992558145, 52000767639 y 52000995865). `ci/postgres.sh` no cambia: usa la imagen por su nombre de siempre, que la CI deja lista antes.
 - SP-001: Carril `drive`. Añadido en la incepción: la arquitectura pide probarlo antes de programar el resto. Necesita que el dueño cree la cuenta de servicio y le comparta las carpetas como lectora. Comprueba también cómo se llaman los archivos dentro de cada carpeta y cada cuánto cambian. No necesita EN-001.
-- EN-008: Carril `ejemplos`. La usan: Todas las de importación y análisis. Cubre los ocho casos raros de `context/akashic-salud-notas-tecnicas.md`. Puede empezar ya con pulso, pasos, oxígeno y sueño. Las muestras reales ya están en `context/muestras/` (119, con los casos raros), y los nombres y columnas, en `docs/spikes/SP-001.md`. En ese disco los `:` de los nombres de sueño se guardaron como `-`. Las fechas y los valores se cambian antes de entrar al repositorio, que es público. No necesita EN-001.
+- EN-008: Carril `ejemplos`. La usan: Todas las de importación y análisis. 25 CSV inventados, con fechas de 2019 y diez casos raros, en `fuentes/tests/ejemplos/`. Cada caso se busca por su `id` en `fuentes/tests/ejemplos/catalogo.json`. El formato está en `docs/architecture.md` ("Contrato del formato de Health Sync"). Las muestras reales siguen solo en `context/muestras/` (local).
 - EN-005: Carril `fechas`. La usan: Todas las que usan fechas.
 - EN-012: Carril `metricas`. La usan: Todas las que muestran métricas.
 - EN-014: Carril `historial`. Añadido en la incepción: sin él, la primera "corregir" de cada sección inventaría su propio historial. Verlo es US-091 y recuperar, US-092.
@@ -295,13 +295,13 @@ Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`)
 - US-011: Carril `peso`. R7.
 - US-143: Carril `metricas`. R15. Motor de series: cada sección registra las suyas en su propio archivo.
 - EN-002: Carril `originales`. La usan: US-081, US-082, US-088. El original se reconoce y se guarda por la huella de su contenido: Health Sync reemplaza cada archivo por otro con el mismo nombre, y algunos nombres llevan `:` (ADR-002).
-- EN-003: Carril `lecturas`. La usan: US-081, US-082, US-089. Un mes puede venir solo en el archivo mensual: ningún tipo de archivo se da por sobrante.
-- US-134: Carril `importacion`. R1, R6; mismo resultado que la carga automática. Primer camino completo de los datos del reloj, sin esperar a Drive. Trae el traductor del pulso, la lista de traductores conectados y la primera prueba con entradas al azar de un lector de archivos (fuzzing).
+- EN-003: Carril `lecturas`. La usan: US-081, US-082, US-089. Un mes puede venir solo en el archivo mensual: ningún tipo de archivo se da por sobrante. Ejemplos (EN-008): `mismo-dato-en-tres-archivos` y `mes-solo-mensual`.
+- US-134: Carril `importacion`. R1, R6; mismo resultado que la carga automática. Primer camino completo de los datos del reloj, sin esperar a Drive. Trae el traductor del pulso, la lista de traductores conectados y la primera prueba con entradas al azar de un lector de archivos (fuzzing). Ejemplos del pulso: `fuentes/tests/ejemplos/catalogo.json` (EN-008).
 - US-081: Carril `drive`. R6. Primer `Recolector` real: prueba que con la misma marca vuelve a traer lo mismo y que puede traer los archivos por partes (EN-006). Sigue ADR-002: historial de cambios de Drive, una baja no borra datos, y un 404 al descargar no es un fallo. La primera carga son unos 3.200 archivos, unos 20 minutos uno por uno: tiene que poder seguir donde quedó. Qué hacer con cada rechazo de Google, en `docs/spikes/SP-001.md`. Declara `gcp_auth` y `reqwest`.
 - US-084: Carril `importacion`.
 - US-088: Carril `originales`. Un archivo malo no detiene a los demás.
-- EN-004: Carril `sueno`. La usan: US-023 a US-031. Un archivo puede traer varias noches y la hora de su nombre puede no coincidir con la de otro: la noche se reconoce por sus tramos, nunca por el nombre. Una noche que falta en el semanal no se borra.
-- US-023: Carril `sueno`. Hora de dormir, de despertar y duración. Trae el traductor del sueño.
+- EN-004: Carril `sueno`. La usan: US-023 a US-031. Un archivo puede traer varias noches y la hora de su nombre puede no coincidir con la de otro: la noche se reconoce por sus tramos, nunca por el nombre. Una noche que falta en el semanal no se borra. Ejemplos (EN-008): `noche-empieza-antes-en-el-semanal`, `noche-ausente-del-semanal`, `diario-de-sueno-con-tres-dias` y `semanal-llega-al-lunes`.
+- US-023: Carril `sueno`. Hora de dormir, de despertar y duración. Trae el traductor del sueño. Ejemplos (EN-008): los casos de sueño de `fuentes/tests/ejemplos/catalogo.json`. El semanal puede llegar hasta el lunes siguiente.
 - US-024: Carril `sueno`. Imprescindible.
 - US-012: Carril `glucosa`.
 - US-013: Carril `glucosa`. Se puede filtrar por momento.
@@ -309,20 +309,20 @@ Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`)
 - US-015: Carril `glucosa`. R7.
 - US-032: Carril `corazon`.
 - US-033: Carril `corazon`. Se calcula a partir del pulso; el reloj no lo entrega.
-- US-034: Carril `oxigeno`. Imprescindible. Trae el traductor del oxígeno.
+- US-034: Carril `oxigeno`. Imprescindible. Trae el traductor del oxígeno. Ejemplos: `fuentes/tests/ejemplos/catalogo.json` (EN-008). El valor siempre termina en `.0`.
 - US-035: Carril `variabilidad`. Hoy no llega por Health Sync.
 - US-036: Carril `variabilidad`. R4.
-- US-037: Carril `pasos`. R5. Trae el traductor de los pasos.
+- US-037: Carril `pasos`. R5. Trae el traductor de los pasos. Ejemplo de día parcial (EN-008): `dia-parcial`.
 - US-038: Carril `pasos`. Empieza en 5.000.
-- US-040: Carril `pasos`. Suma los minutos de ejercicio registrado y los minutos con 100 pasos o más, sin contar dos veces el mismo minuto (propuesta). Falta confirmar qué es un minuto activo (brief §10).
-- US-041: Carril `actividades`. Trae los traductores del resumen (CSV de 8 y de 17 columnas) y del FIT. TCX, GPX y KML no se leen: el FIT ya trae el detalle por segundo.
-- US-042: Carril `actividades`. Duración, distancia, pulso, pasos y calorías, si vienen. Las calorías son una estimación del reloj. El resumen trae 8 o 17 columnas según su fecha; las calorías, los pasos y el pulso solo vienen en el de 17.
+- US-040: Carril `pasos`. Suma los minutos de ejercicio registrado y los minutos con 100 pasos o más, sin contar dos veces el mismo minuto (propuesta). Falta confirmar qué es un minuto activo (brief §10). **Los ejemplos de EN-008 no sirven tal cual para probar esta historia:** los pasos de las actividades no cuadran con los del día (la carrera del 2019-11-19 dice 5.147 pasos y ese día suma 1.083), y sus filas de pasos no caen dentro de la actividad. Para probar que un minuto no se cuenta dos veces hay que inventar un ejemplo propio, donde los minutos de la actividad y los de 100 pasos o más se crucen, y agregarlo al catálogo de ejemplos con su prueba.
+- US-041: Carril `actividades`. Trae los traductores del resumen (CSV de 8 y de 17 columnas) y del FIT. TCX, GPX y KML no se leen: el FIT ya trae el detalle por segundo. Ejemplos del resumen (EN-008): `actividad-de-8-o-17-columnas`. No hay FIT de ejemplo: lo inventa esta historia (decisión del dueño, 2026-12-31). **Velocidad media y máxima de `0.0` con distancia mayor que cero es un dato que falta, no un cero (R4):** así vienen las tres muestras de 17 columnas; ejemplo, `velocidad-ausente-escrita-como-cero`.
+- US-042: Carril `actividades`. Duración, distancia, pulso, pasos y calorías, si vienen. Las calorías son una estimación del reloj. El resumen trae 8 o 17 columnas según su fecha; las calorías, los pasos y el pulso solo vienen en el de 17. La velocidad `0.0` del resumen con distancia es un dato ausente (R4): se muestra como no disponible o se toma del FIT. En los ejemplos de EN-008, los pasos de una actividad no cuadran con los del día.
 - US-044: Carril `actividades`.
 - US-025: Carril `sueno`. R4, R5.
 - US-027: Carril `sueno`.
 - US-028: Carril `sueno`. Se calcula contra la meta.
 - US-029: Carril `sueno`.
-- US-030: Carril `sueno`. Las siestas pueden venir sin fases. Una siesta puede ser un único tramo ligero, incluso de más de dos horas.
+- US-030: Carril `sueno`. Las siestas pueden venir sin fases. Una siesta puede ser un único tramo ligero, incluso de más de dos horas. Ejemplo (EN-008): `siesta-de-un-tramo-ligero`.
 - US-054: Carril `habitos`. Fecha y hora; cantidad y nota opcionales.
 - US-055: Carril `habitos`. Sin tipos repetidos.
 - US-056: Carril `habitos`.

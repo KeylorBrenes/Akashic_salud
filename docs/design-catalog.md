@@ -18,6 +18,7 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Una fuente son dos piezas: `Recolector` (cómo llega el archivo) y `Traductor` (qué dice). Un traductor nuevo no toca `dominio` ni la API | `dominio/src/fuentes/`; ejemplo completo en `tests/acceptance/fuentes/reloj.rs` | La vía y el formato cambian por separado: cuatro traductores en el backlog y una segunda fuente (US-089) | EN-006 |
 | Todo archivo se lee con `dominio::fuentes::traducir`: elige el traductor, rechaza lo no declarado y pone la vía y el nombre | `fuentes/traductor.rs` | Ningún traductor puede olvidar una regla ni el origen de los datos | EN-006 |
 | Lo malo se anota, no se corrige: una fila mala es un `Descarte` con su posición y su motivo, y el resto entra | `fuentes/traductor.rs` | Decisión del dueño (EN-006, D-01); la usa US-088 | EN-006 |
+| Una historia del reloj se prueba con el caso que le toca de `catalogo.json`, buscado por su `id`; un caso raro nuevo entra ahí con su prueba | `fuentes/tests/ejemplos/`; en aceptación, `support/ejemplos.ts` | Seis historias leen estos archivos, y ninguna puede usar datos reales | EN-008 |
 | Promedio, mínimo, máximo y cantidad salen solo de `dominio::metricas::resumir`. La sección le dice qué días son parciales y cuántas lecturas pide su métrica | `dominio/src/metricas/` | La pantalla, los resúmenes y la IA dicen el mismo número (R2, R15): US-003, US-143 y toda métrica del backlog | EN-012 |
 | Las cifras se calculan con enteros (`Valor` guarda millonésimas) y solo se redondea al entregar, con `Promedio::entregado()` | `metricas/valor.rs`, `metricas/cifras.rs` | Decisión del dueño (EN-012, D-03): el error no se acumula y el orden de las lecturas no cambia el resultado | EN-012 |
 | Un `Promedio` no se construye fuera de su módulo ni se convierte en `Valor` | `metricas/cifras.rs` | Un promedio no se vuelve a promediar | EN-012 |
@@ -26,6 +27,7 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Patrón o abstracción | Razón | Señal que haría reconsiderarlo | Desde |
 |---|---|---|---|
 | Trait sobre la base o repositorio genérico | Una sola base | Un segundo almacén real | EN-001 |
+| Un programa que genere los datos de ejemplo | Los archivos se leen a ojo y no hay nada que mantener | Necesitar meses con el volumen real, para medir velocidad | EN-008 |
 | Recordar que la base está lista o migrada para contestar "listo" | Daría un falso listo si la base se cae o se recrea vacía | — | EN-001 |
 | Migraciones en una tarea aparte del plazo | Todavía no hay ninguna lenta | Una migración que tarde más de 2 s: hoy no terminaría (BUG-001, D-08) | EN-001 |
 | Varias comprobaciones a la vez, o guardar un "listo" por un tiempo | No caben en las conexiones, o darían un falso listo | — | BUG-001 |
