@@ -12,25 +12,25 @@
 | Rol | Harness | Modelo | Invocación | Identidad con la que publica | Proveedor (06 §12) |
 |---|---|---|---|---|---|
 | Orquestador | Claude Code | Claude Opus 5.6 | sesión principal | app de los agentes | Anthropic |
-| QA | Claude Code | Claude Sonnet 5.6 | subagente `qa` | el orquestador publica | Anthropic |
+| QA | Codex CLI | `gpt-6.2-sol`, esfuerzo low | `aes-codex.sh run qa <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
 | Pruebas adversariales | Claude Code, sin herramientas | Claude Sonnet 5.6 | una sesión nueva por pasada | van en el plan de pruebas | Anthropic |
-| Programador | Claude Code | Claude Sonnet 5.6 | subagente `programmer` | el orquestador publica | Anthropic |
-| Mecánico | Claude Code | Claude Sonnet 5.6 | subagente `mechanic` | el orquestador publica | Anthropic |
+| Programador | Codex CLI | `gpt-6.2-sol`, esfuerzo low (alto: medium) | `aes-codex.sh run programmer <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
+| Mecánico | Codex CLI | `gpt-6.2-sol`, esfuerzo low | `aes-codex.sh run mechanic <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
 | Verificador | Claude Code | Claude Sonnet 5.6 | subagente `verifier` | app de los agentes | Anthropic |
 | Auditor | Claude Code | Claude Sonnet 5.6 | subagente `auditor` | app de los agentes | Anthropic |
 | Segunda revisión | OpenCode, en la máquina local | `deepseek/deepseek-flash` | `aes-ocr.sh review` (la corre el verificador) | va en el informe del verificador | DeepSeek |
 
-Es la misma vinculación que Akashic Finanzas (CH-021 de aquel proyecto). Está en `.claude/aes.env` (`AES_BIND_*`).
+La vinculación está en `.claude/aes.env` (`AES_BIND_*`). El dueño pidió GPT Sol en bajo el 2026-12-30. Los roles en Codex corren con su sandbox (`workspace-write`): pueden escribir en su worktree, en el directorio git y en las cachés de cargo y npm (`AES_CODEX_ADD_DIRS`).
 
 ### Niveles de modelo por tarea (06 §12.1)
 | Nivel | Cuándo se usa | Programador | Verificador | Proveedor |
 |---|---|---|---|---|
-| estándar | Por defecto | `claude:sonnet` | `claude:sonnet` | Anthropic |
-| alto | Contexto muy grande, razonamiento entre muchas piezas o dos ciclos FAIL por defectos de código | `claude:sonnet` | `claude:sonnet` | Anthropic |
+| estándar | Por defecto | `codex:gpt-6.2-sol@low` | `claude:sonnet` | OpenAI / Anthropic |
+| alto | Contexto muy grande, razonamiento entre muchas piezas o dos ciclos FAIL por defectos de código | `codex:gpt-6.2-sol@medium` | `claude:sonnet` | OpenAI / Anthropic |
 
 Una tarea puede pedir otro con `**Nivel de modelo:** claude:opus`; el dueño lo aprueba en el PR de la historia.
 
-**Brecha de familias (06 §12):** programador, QA y verificador son el mismo modelo, así que un error propio de ese modelo puede pasar las tres veces. La compensan la segunda revisión, de DeepSeek, las pruebas en la CI y la demo del dueño. A DeepSeek le llega código, nunca datos de salud: en el repositorio no los hay.
+**Brecha de familias (06 §12):** el verificador, el auditor y las pruebas adversariales (Anthropic) son de otra familia que el programador y QA (OpenAI), y la segunda revisión es de una tercera (DeepSeek). Queda una brecha: el programador y QA son el mismo modelo. La compensan esas revisiones, las pruebas en la CI y la demo del dueño. A OpenAI y a DeepSeek les llega código, nunca datos de salud: en el repositorio no los hay.
 
 ## Producto y contexto
 - Objetivo: reunir lo que mide el reloj y lo que la persona anota, con cifras confiables (`docs/project-brief.md`).
