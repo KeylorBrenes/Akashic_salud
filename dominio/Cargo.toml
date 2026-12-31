@@ -14,3 +14,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+
+[[test]]
+name = "metricas"
+path = "../tests/acceptance/metricas/resumen.rs"
