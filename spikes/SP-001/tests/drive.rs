@@ -101,6 +101,7 @@ async fn errores_http_con_motivo_y_sin_datos_de_la_peticion() {
         (400, "invalid"),
         (429, "rateLimitExceeded"),
         (500, "INTERNAL"),
+        (418, "sin motivo"),
         (502, "sin motivo"),
         (200, "sin motivo"),
     ] {
@@ -110,6 +111,7 @@ async fn errores_http_con_motivo_y_sin_datos_de_la_peticion() {
                 let cuerpo = match codigo {
                     500 => json!({"error":{"status":motivo}}).to_string(),
                     200 | 502 => "respuesta inventada".into(),
+                    418 => json!({"error":{"errors":[{"reason":"nombrePrivado"}]}}).to_string(),
                     _ => json!({"error":{"errors":[{"reason":motivo}],"message":"nombre-privado"}})
                         .to_string(),
                 };

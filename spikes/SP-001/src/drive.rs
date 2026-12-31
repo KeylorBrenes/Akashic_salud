@@ -12,6 +12,34 @@ use std::{
 
 const CAMPOS: &str = "id,name,parents,size,sha256Checksum,createdTime,modifiedTime,trashed,mimeType,capabilities(canEdit)";
 const PAGINAS: usize = 1000;
+const MOTIVOS: &[&str] = &[
+    "authError",
+    "forbidden",
+    "notFound",
+    "invalid",
+    "invalidParameter",
+    "badRequest",
+    "rateLimitExceeded",
+    "userRateLimitExceeded",
+    "dailyLimitExceeded",
+    "backendError",
+    "internalError",
+    "insufficientPermissions",
+    "accessNotConfigured",
+    "cannotDownloadFile",
+    "fileNotDownloadable",
+    "downloadQuotaExceeded",
+    "invalidPageToken",
+    "required",
+    "UNAUTHENTICATED",
+    "PERMISSION_DENIED",
+    "NOT_FOUND",
+    "INVALID_ARGUMENT",
+    "RESOURCE_EXHAUSTED",
+    "INTERNAL",
+    "UNAVAILABLE",
+    "FAILED_PRECONDITION",
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum ErrorDrive {
@@ -90,23 +118,15 @@ impl Drive {
         }
         let codigo = respuesta.status().as_u16();
         let cuerpo = respuesta.json::<serde_json::Value>().await.ok();
-        let razon = cuerpo
-            .as_ref()
-            .and_then(|v| {
-                v.pointer("/error/errors/0/reason")
-                    .and_then(|v| v.as_str())
-                    .or_else(|| v.pointer("/error/status").and_then(|v| v.as_str()))
-            })
-            .filter(|r| {
-                !r.is_empty()
-                    && r.len() <= 64
-                    && r.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
-                    && !r.contains(&self.token)
-                    && !ruta.iter().skip(1).any(|dato| r.contains(dato))
-                    && !consulta
-                        .iter()
-                        .any(|(_, dato)| !dato.is_empty() && r.contains(dato))
-            });
+        let razon = cuerpo.as_ref().and_then(|v| {
+            ["/error/errors/0/reason", "/error/status"]
+                .into_iter()
+                .find_map(|campo| {
+                    v.pointer(campo)
+                        .and_then(|dato| dato.as_str())
+                        .filter(|r| MOTIVOS.contains(r))
+                })
+        });
         Err(ErrorDrive::Rechazo {
             codigo,
             razon: razon.unwrap_or("sin motivo").into(),

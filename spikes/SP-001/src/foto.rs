@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, BTreeSet, VecDeque},
+    collections::{BTreeMap, BTreeSet},
 };
 
 pub const CARPETA: &str = "application/vnd.google-apps.folder";
@@ -106,7 +106,7 @@ pub fn aplicar(foto: &mut Foto, cambios: &[Cambio]) {
 
 pub fn comparar(antes: &Foto, despues: &Foto) -> BTreeMap<String, [usize; 4]> {
     let mut totales = BTreeMap::<_, [usize; 4]>::new();
-    let mut quitados = BTreeMap::<_, VecDeque<_>>::new();
+    let mut quitados = BTreeMap::<_, usize>::new();
     for (id, a) in &antes.archivos {
         let carpeta = a.parents.first().cloned().unwrap_or_default();
         if let Some(b) = despues.archivos.get(id) {
@@ -121,25 +121,22 @@ pub fn comparar(antes: &Foto, despues: &Foto) -> BTreeMap<String, [usize; 4]> {
                     .or_default()[2] += 1;
             }
         } else {
-            quitados
-                .entry((carpeta, a.name.as_str()))
-                .or_default()
-                .push_back(id);
+            *quitados.entry((carpeta, a.name.as_str())).or_default() += 1;
         }
     }
     for (id, a) in &despues.archivos {
         if !antes.archivos.contains_key(id) {
             let carpeta = a.parents.first().cloned().unwrap_or_default();
-            let reemplazo = quitados
-                .get_mut(&(carpeta.clone(), a.name.as_str()))
-                .and_then(VecDeque::pop_front)
-                .is_some();
-            totales.entry(carpeta).or_default()[if reemplazo { 3 } else { 0 }] += 1;
+            let restantes = quitados
+                .entry((carpeta.clone(), a.name.as_str()))
+                .or_default();
+            totales.entry(carpeta).or_default()[if *restantes > 0 { 3 } else { 0 }] += 1;
+            *restantes = restantes.saturating_sub(1);
         }
     }
-    for ((carpeta, _), ids) in quitados {
-        if !ids.is_empty() {
-            totales.entry(carpeta).or_default()[1] += ids.len();
+    for ((carpeta, _), cantidad) in quitados {
+        if cantidad > 0 {
+            totales.entry(carpeta).or_default()[1] += cantidad;
         }
     }
     totales
