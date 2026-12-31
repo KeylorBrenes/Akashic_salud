@@ -115,11 +115,13 @@ Todos llevan dispositivo, vía y archivo original. Reglas:
 
 | Caso | Regla |
 |---|---|
-| El mismo dato llega en el archivo diario, semanal y mensual | Se reconoce por dispositivo, vía, señal e instante, y se guarda una vez |
+| El mismo dato llega en el archivo diario, semanal y mensual | Se reconoce por dispositivo, señal e instante, y se guarda una vez. Si el valor cambia, gana el archivo más reciente (EN-003) |
 | El semanal corrige la noche del diario | El sueño se compara por horas que se cruzan. Gana el archivo más reciente |
 | Un archivo nuevo no trae un dato que ya estaba | No se borra |
 | Un archivo desaparece de Drive | No se borra nada: Health Sync reemplaza cada archivo por otro con el mismo nombre (ADR-002) |
-| Dos relojes o dos vías traen la misma señal | Se guardan ambas y una tabla de prioridad decide cuál se usa. Nunca se suman |
+| El mismo dato llega por dos vías | Se guarda una vez: la vía se anota, pero no distingue un dato (EN-003, D-01) |
+| La misma actividad llega en dos formatos | Es una sola, y cada cifra vale la del archivo más reciente que la trae (EN-003) |
+| Dos relojes traen la misma señal | Se guardan ambas, porque el dispositivo es distinto, y una tabla de prioridad decide cuál se usa (US-089). Nunca se suman |
 | El traductor tenía un error | Se corrige y se reprocesan los originales en una sola transacción |
 | El usuario corrigió algo a mano | La corrección se guarda aparte y sobrevive al reproceso |
 | Un archivo trae varias noches, o su nombre no coincide con la hora de la noche | Cada noche se reconoce por sus tramos, nunca por el nombre del archivo |
