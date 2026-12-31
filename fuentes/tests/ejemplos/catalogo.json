@@ -1,0 +1,216 @@
+{
+  "archivos": [
+    {
+      "nombre": "Heart rate 2019.11.19 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Heart rate/Heart rate 2019.11.19 Huawei Health.csv"
+    },
+    {
+      "nombre": "Heart rate 2019.11.20 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Heart rate/Heart rate 2019.11.20 Huawei Health.csv"
+    },
+    {
+      "nombre": "Heart rate 47-2019 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Heart rate/Heart rate 47-2019 Huawei Health.csv"
+    },
+    {
+      "nombre": "Heart rate November 2019 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Heart rate/Heart rate November 2019 Huawei Health.csv"
+    },
+    {
+      "nombre": "Heart rate September 2019 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Heart rate/Heart rate September 2019 Huawei Health.csv"
+    },
+    {
+      "nombre": "Steps 2019.11.19 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Steps/Steps 2019.11.19 Huawei Health.csv"
+    },
+    {
+      "nombre": "Steps 2019.11.20 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Steps/Steps 2019.11.20 Huawei Health.csv"
+    },
+    {
+      "nombre": "Steps 47-2019 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Steps/Steps 47-2019 Huawei Health.csv"
+    },
+    {
+      "nombre": "Steps November 2019 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Steps/Steps November 2019 Huawei Health.csv"
+    },
+    {
+      "nombre": "Steps September 2019 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Steps/Steps September 2019 Huawei Health.csv"
+    },
+    {
+      "nombre": "Oxygen saturation 2019.11.19 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Oxygen saturation/Oxygen saturation 2019.11.19 Huawei Health.csv"
+    },
+    {
+      "nombre": "Oxygen saturation 2019.11.20 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Oxygen saturation/Oxygen saturation 2019.11.20 Huawei Health.csv"
+    },
+    {
+      "nombre": "Oxygen saturation 47-2019 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Oxygen saturation/Oxygen saturation 47-2019 Huawei Health.csv"
+    },
+    {
+      "nombre": "Oxygen saturation November 2019 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Oxygen saturation/Oxygen saturation November 2019 Huawei Health.csv"
+    },
+    {
+      "nombre": "Oxygen saturation September 2019 Huawei Health.csv",
+      "ruta": "health_sync/Health Sync Oxygen saturation/Oxygen saturation September 2019 Huawei Health.csv"
+    },
+    {
+      "ruta": "health_sync/Health Sync Sleep/Sleep 2019.10.15 23-52-00 Huawei Health.csv",
+      "nombre": "Sleep 2019.10.15 23:52:00 Huawei Health.csv"
+    },
+    {
+      "ruta": "health_sync/Health Sync Sleep/Sleep 2019.11.19 00-26-00 Huawei Health.csv",
+      "nombre": "Sleep 2019.11.19 00:26:00 Huawei Health.csv"
+    },
+    {
+      "ruta": "health_sync/Health Sync Sleep/Sleep 2019.11.21 14-10-00 Huawei Health.csv",
+      "nombre": "Sleep 2019.11.21 14:10:00 Huawei Health.csv"
+    },
+    {
+      "ruta": "health_sync/Health Sync Sleep/Sleep 2019.11.22 00-31-00 Huawei Health.csv",
+      "nombre": "Sleep 2019.11.22 00:31:00 Huawei Health.csv"
+    },
+    {
+      "ruta": "health_sync/Health Sync Sleep/Sleep 2019.11.23 13.35 Huawei Health.csv",
+      "nombre": "Sleep 2019.11.23 13.35 Huawei Health.csv"
+    },
+    {
+      "ruta": "health_sync/Health Sync Sleep/Sleep 47-2019 Huawei Health.csv",
+      "nombre": "Sleep 47-2019 Huawei Health.csv"
+    },
+    {
+      "ruta": "health_sync/Health Sync Activities/WALKING 2019.08.03 07.12.csv",
+      "nombre": "WALKING 2019.08.03 07.12.csv"
+    },
+    {
+      "ruta": "health_sync/Health Sync Activities/CYCLING 2019.08.05 16.40.csv",
+      "nombre": "CYCLING 2019.08.05 16.40.csv"
+    },
+    {
+      "ruta": "health_sync/Health Sync Activities/RUNNING 2019.11.19 17.20.csv",
+      "nombre": "RUNNING 2019.11.19 17.20.csv"
+    },
+    {
+      "ruta": "health_sync/Health Sync Activities/WALKING 2019.11.23 08.05.csv",
+      "nombre": "WALKING 2019.11.23 08.05.csv"
+    }
+  ],
+  "casos": [
+    {
+      "id": "mismo-dato-en-tres-archivos",
+      "numero": 1,
+      "titulo": "El mismo dato en el diario, el semanal y el mensual",
+      "archivos": [
+        "health_sync/Health Sync Heart rate/Heart rate 2019.11.19 Huawei Health.csv",
+        "health_sync/Health Sync Heart rate/Heart rate 47-2019 Huawei Health.csv",
+        "health_sync/Health Sync Heart rate/Heart rate November 2019 Huawei Health.csv",
+        "health_sync/Health Sync Steps/Steps 2019.11.19 Huawei Health.csv",
+        "health_sync/Health Sync Steps/Steps 47-2019 Huawei Health.csv",
+        "health_sync/Health Sync Steps/Steps November 2019 Huawei Health.csv",
+        "health_sync/Health Sync Oxygen saturation/Oxygen saturation 2019.11.19 Huawei Health.csv",
+        "health_sync/Health Sync Oxygen saturation/Oxygen saturation 47-2019 Huawei Health.csv",
+        "health_sync/Health Sync Oxygen saturation/Oxygen saturation November 2019 Huawei Health.csv"
+      ],
+      "que_mirar": "Compara las filas del 19 de noviembre en los tres períodos de cada señal: son idénticas."
+    },
+    {
+      "id": "mes-solo-mensual",
+      "numero": 2,
+      "titulo": "Septiembre solo tiene archivos mensuales",
+      "archivos": [
+        "health_sync/Health Sync Heart rate/Heart rate September 2019 Huawei Health.csv",
+        "health_sync/Health Sync Steps/Steps September 2019 Huawei Health.csv",
+        "health_sync/Health Sync Oxygen saturation/Oxygen saturation September 2019 Huawei Health.csv"
+      ],
+      "que_mirar": "Abre los tres mensuales de septiembre y comprueba que todas las filas son de ese mes."
+    },
+    {
+      "id": "diario-de-sueno-con-tres-dias",
+      "numero": 3,
+      "titulo": "Un diario de sueño con tres noches",
+      "archivos": [
+        "health_sync/Health Sync Sleep/Sleep 2019.10.15 23-52-00 Huawei Health.csv"
+      ],
+      "que_mirar": "Busca los inicios del 15, el 16 y el 17 de octubre en el mismo diario."
+    },
+    {
+      "id": "noche-empieza-antes-en-el-semanal",
+      "numero": 4,
+      "titulo": "La noche empieza antes en el semanal",
+      "archivos": [
+        "health_sync/Health Sync Sleep/Sleep 2019.11.19 00-26-00 Huawei Health.csv",
+        "health_sync/Health Sync Sleep/Sleep 47-2019 Huawei Health.csv"
+      ],
+      "que_mirar": "El 19 de noviembre el semanal empieza a las 00:14 con un tramo ligero y desde las 00:26 coincide con el diario."
+    },
+    {
+      "id": "siesta-de-un-tramo-ligero",
+      "numero": 5,
+      "titulo": "Siestas de un solo tramo ligero",
+      "archivos": [
+        "health_sync/Health Sync Sleep/Sleep 2019.11.21 14-10-00 Huawei Health.csv",
+        "health_sync/Health Sync Sleep/Sleep 2019.11.23 13.35 Huawei Health.csv"
+      ],
+      "que_mirar": "Compara los diarios de siesta: el tramo del 21 de noviembre dura más de dos horas y el del 23 dura menos."
+    },
+    {
+      "id": "actividad-de-8-o-17-columnas",
+      "numero": 6,
+      "titulo": "Resúmenes de actividad de 8 y 17 columnas",
+      "archivos": [
+        "health_sync/Health Sync Activities/WALKING 2019.08.03 07.12.csv",
+        "health_sync/Health Sync Activities/CYCLING 2019.08.05 16.40.csv",
+        "health_sync/Health Sync Activities/RUNNING 2019.11.19 17.20.csv",
+        "health_sync/Health Sync Activities/WALKING 2019.11.23 08.05.csv"
+      ],
+      "que_mirar": "Cuenta las columnas: los resúmenes de agosto tienen ocho y los de noviembre tienen diecisiete."
+    },
+    {
+      "id": "dia-parcial",
+      "numero": 7,
+      "titulo": "Un día con pocos pasos y lecturas de pulso",
+      "archivos": [
+        "health_sync/Health Sync Heart rate/Heart rate 2019.11.20 Huawei Health.csv",
+        "health_sync/Health Sync Heart rate/Heart rate November 2019 Huawei Health.csv",
+        "health_sync/Health Sync Steps/Steps 2019.11.20 Huawei Health.csv",
+        "health_sync/Health Sync Steps/Steps November 2019 Huawei Health.csv"
+      ],
+      "que_mirar": "Compara el 20 de noviembre con los demás días del mes: tiene menos de cien pasos y todas sus lecturas de pulso son anteriores a las 09:00."
+    },
+    {
+      "id": "noche-ausente-del-semanal",
+      "numero": 8,
+      "titulo": "Una noche presente solo en el diario",
+      "archivos": [
+        "health_sync/Health Sync Sleep/Sleep 2019.11.22 00-31-00 Huawei Health.csv",
+        "health_sync/Health Sync Sleep/Sleep 47-2019 Huawei Health.csv"
+      ],
+      "que_mirar": "El diario del 22 de noviembre empieza a las 00:31 y el semanal carece de filas de ese día."
+    },
+    {
+      "id": "semanal-llega-al-lunes",
+      "numero": 9,
+      "titulo": "La última noche del semanal termina el lunes",
+      "archivos": [
+        "health_sync/Health Sync Sleep/Sleep 47-2019 Huawei Health.csv"
+      ],
+      "que_mirar": "Sigue el bloque que empieza el domingo 24 a las 23:16 hasta el lunes 25 de noviembre."
+    },
+    {
+      "id": "velocidad-ausente-escrita-como-cero",
+      "numero": 10,
+      "titulo": "Velocidades ausentes escritas como cero",
+      "archivos": [
+        "health_sync/Health Sync Activities/RUNNING 2019.11.19 17.20.csv",
+        "health_sync/Health Sync Activities/WALKING 2019.11.23 08.05.csv"
+      ],
+      "que_mirar": "En los dos resúmenes de noviembre hay distancia y las columnas de velocidad media y máxima dicen 0.0."
+    }
+  ]
+}
