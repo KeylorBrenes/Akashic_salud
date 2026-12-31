@@ -280,7 +280,7 @@ Reglas y límites que ya trae el brief (las R están en `docs/project-brief.md`)
 - EN-014: Carril `historial`. Añadido en la incepción: sin él, la primera "corregir" de cada sección inventaría su propio historial. Verlo es US-091 y recuperar, US-092.
 - EN-006: Carril `fuentes`. La usan: US-089. Interfaces `Recolector` y `Traductor`, modelo común y la prueba del reloj inventado. No incluye traductores reales: cada señal trae el suyo con su historia. El `Traductor` recibe el archivo original, sea del formato que sea: el respaldo previsto entrega SQLite, no CSV (US-089).
 - EN-013: Carril `acceso`. Añadido en la incepción: la arquitectura pide un token por aplicación y el brief solo trae los permisos (US-096). T3.
-- EN-007: Carril `registros`. La usan: Todas. Incluye los tipos de `dominio::fuentes`: el `Debug` de `Lote` y de sus lecturas muestra el nombre del archivo y valores de salud. Hoy nada los registra (EN-006, hallazgo F-2).
+- EN-007: Carril `registros`. La usan: Todas. Incluye los tipos de `dominio::fuentes`: el `Debug` de `Lote` y de sus lecturas muestra el nombre del archivo y valores de salud. También los de `dominio::metricas`, cuyo `Debug` muestra las cifras (EN-012). Hoy nada los registra (EN-006, hallazgo F-2).
 - EN-011: Carril `respaldo`. La usan: Todas. La versión de `pg_dump` tiene que ser igual o mayor que la de la base.
 - US-105: Carril `base`. R11.
 - US-001: Carril `presion`. Sistólica, diastólica, fecha y hora; pulso y nota opcionales.

@@ -18,6 +18,9 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Una fuente son dos piezas: `Recolector` (cómo llega el archivo) y `Traductor` (qué dice). Un traductor nuevo no toca `dominio` ni la API | `dominio/src/fuentes/`; ejemplo completo en `tests/acceptance/fuentes/reloj.rs` | La vía y el formato cambian por separado: cuatro traductores en el backlog y una segunda fuente (US-089) | EN-006 |
 | Todo archivo se lee con `dominio::fuentes::traducir`: elige el traductor, rechaza lo no declarado y pone la vía y el nombre | `fuentes/traductor.rs` | Ningún traductor puede olvidar una regla ni el origen de los datos | EN-006 |
 | Lo malo se anota, no se corrige: una fila mala es un `Descarte` con su posición y su motivo, y el resto entra | `fuentes/traductor.rs` | Decisión del dueño (EN-006, D-01); la usa US-088 | EN-006 |
+| Promedio, mínimo, máximo y cantidad salen solo de `dominio::metricas::resumir`. La sección le dice qué días son parciales y cuántas lecturas pide su métrica | `dominio/src/metricas/` | La pantalla, los resúmenes y la IA dicen el mismo número (R2, R15): US-003, US-143 y toda métrica del backlog | EN-012 |
+| Las cifras se calculan con enteros (`Valor` guarda millonésimas) y solo se redondea al entregar, con `Promedio::entregado()` | `metricas/valor.rs`, `metricas/cifras.rs` | Decisión del dueño (EN-012, D-03): el error no se acumula y el orden de las lecturas no cambia el resultado | EN-012 |
+| Un `Promedio` no se construye fuera de su módulo ni se convierte en `Valor` | `metricas/cifras.rs` | Un promedio no se vuelve a promediar | EN-012 |
 
 ## Decidido no usar
 | Patrón o abstracción | Razón | Señal que haría reconsiderarlo | Desde |
@@ -34,12 +37,16 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Un tipo por unidad (`Lpm`, `Metros`) | El constructor y el nombre del campo ya la dicen | Una función que reciba dos magnitudes distintas y las pueda confundir | EN-006 |
 | `async-trait` o `dyn Recolector` | Cada vía se arranca con su tipo | Elegir la vía en marcha | EN-006 |
 | Lista de traductores vacía "por si acaso" | No hay ninguno real | US-134, que trae el primero | EN-006 |
+| Una biblioteca de decimales | Los enteros bastan para sumar y redondear | Una métrica que necesite más de seis decimales | EN-012 |
+| Trait `Metrica` o un catálogo de métricas | Nadie lo entrega todavía | US-143, que las publica | EN-012 |
+| Impedir con el linter que una sección promedie por su cuenta | Bloquearía usos válidos, como reducir los puntos de una gráfica | Que aparezca un segundo cálculo de cifras | EN-012 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
 - **Configuración:** solo por variables de entorno, con una función pura de búsqueda (`Configuracion::desde`). Un error nombra la variable y nunca guarda la causa ni el valor. Se lee antes de iniciar los registros, para que nada de una configuración inválida llegue a ellos. Una opción de `DATABASE_URL` que el cliente ignoraría impide arrancar; una prueba compara la lista de opciones con el aviso del propio cliente y falla si cambia al actualizar `sqlx`.
 - **Secretos:** ningún tipo que contenga la clave deriva `Debug`.
 - **Causa de un error:** su `Display` la incluye y va al registro; el cuerpo de la respuesta es fijo.
-- **Datos de salud en un error:** los motivos son `&'static str`, así que un valor leído del archivo no cabe en ellos. `ArchivoOriginal` escribe su `Debug` a mano, con la vía y el tamaño. `Lote`, `Lectura` y los tipos del modelo sí muestran sus valores con `Debug`: no se registran (EN-007).
+- **Datos de salud en un error:** los motivos son `&'static str`, así que un valor leído del archivo no cabe en ellos. `ArchivoOriginal` escribe su `Debug` a mano, con la vía y el tamaño. `Lote`, `Lectura`, los tipos del modelo y los de `dominio::metricas` sí muestran sus valores con `Debug`: no se registran (EN-007).
+- **Mensajes de error de `dominio`:** en español, empiezan en minúscula y no terminan en punto.
 - **Dos `Periodo`:** `dominio::fechas::Periodo` son días completos de Costa Rica; `dominio::fuentes::Periodo`, dos instantes de una medida del reloj. Quien use los dos los nombra con su módulo.
 - **Comparar momentos:** `==` entre dos `DateTime` compara solo el instante. La diferencia horaria se compara con `.offset()`.
 - **Tiempo:** los plazos llegan por el constructor, y ninguna prueba espera tiempo real, salvo la de la sesión abandonada, que depende del límite de PostgreSQL (500 ms).
