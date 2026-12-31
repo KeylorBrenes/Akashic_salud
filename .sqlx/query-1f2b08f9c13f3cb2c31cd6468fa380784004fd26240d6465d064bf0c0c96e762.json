@@ -1,0 +1,150 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT dispositivo, campo, momento, desfase_s, fin, fin_desfase_s, valor, tipo,\n            fecha_archivo, via, archivo\n        FROM lecturas WHERE campo = ANY($1) AND momento >= $2 AND momento < $3\n        ORDER BY momento, dispositivo COLLATE \"C\", campo",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dispositivo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "dispositivo"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "campo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "campo"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "momento",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "momento"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "desfase_s",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "desfase_s"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "fin",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "fin"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "fin_desfase_s",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "fin_desfase_s"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "valor",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "valor"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "tipo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "tipo"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "fecha_archivo",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "fecha_archivo"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "via",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "via"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "archivo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lecturas",
+            "name": "archivo"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1f2b08f9c13f3cb2c31cd6468fa380784004fd26240d6465d064bf0c0c96e762"
+}

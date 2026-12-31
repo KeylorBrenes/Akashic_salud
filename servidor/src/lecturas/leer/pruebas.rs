@@ -1,0 +1,23 @@
+use super::*;
+use chrono::DateTime;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use std::time::Duration;
+
+#[sqlx::test(migrations = false)]
+async fn una_cifra_sin_actividad_es_corrupcion(_: PgPoolOptions, opciones: PgConnectOptions) {
+    let base = BaseDeDatos::nueva(opciones, Duration::from_secs(10));
+    sqlx::query(
+        "INSERT INTO lecturas (dispositivo, campo, momento, desfase_s, valor, via, archivo, fecha_archivo)
+         VALUES ('Reloj', 'actividad_pasos', 'epoch', 0, 1, 'manual', 'a', 'epoch')",
+    ).execute(base.conexiones().await.unwrap()).await.unwrap();
+    let desde = DateTime::UNIX_EPOCH.fixed_offset();
+    let hasta = DateTime::from_timestamp_micros(1).unwrap().fixed_offset();
+    fn enviar<T: Send>(futuro: T) -> T {
+        futuro
+    }
+    let resultado = enviar(guardadas(&base, Senal::Actividad, desde, hasta)).await;
+    assert!(matches!(
+        resultado,
+        Err(ErrorLecturas::Corrupta("cifra sin actividad"))
+    ));
+}

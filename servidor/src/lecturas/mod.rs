@@ -5,9 +5,11 @@ use crate::base::base_de_datos::ErrorBase;
 
 mod fila;
 mod guardar;
+mod leer;
 
 pub use dominio::lecturas::Guardado;
 pub use guardar::guardar;
+pub use leer::guardadas;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Guardada {
